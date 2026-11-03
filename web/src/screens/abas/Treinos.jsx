@@ -1,0 +1,244 @@
+import { useMemo, useRef, useState } from 'react';
+import { Reorder, useDragControls } from 'motion/react';
+import { useNav, useScreen } from '../../nav/nav';
+import { useStore } from '../../store';
+import { Screen, Btn, Tap, ExArt, Chip, Seg, Stepper, Empty, Avatar, Row, NavIcon } from '../../ui/kit';
+import Icon from '../../ui/Icon';
+import { EXERCISES, MUSCLES, exById, substitutes } from '../../data/exercises';
+import { LOAD_HISTORY } from '../../data/mock';
+import { haptics } from '../../lib/haptics';
+import { SPRING, springOr } from '../../lib/physics';
+
+// ---------------- Aba Treinos ----------------
+export default function Treinos() {
+  const nav = useNav();
+  const { s, profile } = useStore();
+  return (
+    <Screen tabs tabRoot="treinos" large title="Treinos" left={null}
+      right={<Avatar profile={profile} size={34} onClick={() => nav.openCover('conta')} />}>
+      <div className="pad">
+        <div className="chips" style={{ marginTop: '.25rem' }}>
+          <Chip tint>Hipertrofia</Chip><Chip>{profile.days}x por semana</Chip><Chip>{profile.minutes} min</Chip><Chip>{profile.place === 'casa' ? 'Em casa' : 'Academia'}</Chip>
+        </div>
+      </div>
+
+      <div className="section" style={{ marginTop: '1rem' }}>
+        <div className="card note-card">
+          <span className="ai-badge"><Icon name="sparkle" size={18} /></span>
+          <span className="col gap-xs grow">
+            <span className="t-h3">Revisão do personal</span>
+            <span className="t-sub">Subi 2,5 kg no supino reto: você fechou as repetições nas duas últimas semanas.</span>
+          </span>
+        </div>
+      </div>
+
+      <div className="section">
+        <div className="section-h"><span className="t-h2">Seu plano da semana</span><Tap className="nav-btn" style={{ fontSize: '.9375rem', height: 'auto' }} onClick={() => nav.push('edit-plan')}>Ajustar</Tap></div>
+        <div className="col gap-s">
+          {s.plan.map((w, k) => (
+            <Tap key={w.id} className="card row" soft style={{ width: '100%', textAlign: 'left' }} onClick={() => nav.push('workout', { id: w.id })}>
+              <span className="ai-badge" style={{ width: 48, height: 48, borderRadius: 14, font: '750 1.375rem var(--font-display)', background: k === 0 ? 'var(--acc)' : 'var(--s3)', color: k === 0 ? 'var(--acc-ink)' : 'var(--tx)' }}>{w.id}</span>
+              <span className="grow col" style={{ gap: 3 }}>
+                <span className="t-h3">{w.name}</span>
+                <span className="t-cap">{w.exercises.length} exercícios · ~{w.minutes} min</span>
+              </span>
+              <span className={`t-cap ${w.day === 'Hoje' ? 'acc-t' : w.day === 'Feito' ? 'ok-t' : ''}`} style={{ fontWeight: 600 }}>{w.day === 'Feito' ? '✓ Feito' : w.day}</span>
+              <Icon name="fwd" size={18} className="chev dim" />
+            </Tap>
+          ))}
+        </div>
+      </div>
+
+      <div className="section">
+        <div className="list">
+          <Row icon="search" iconKind="acc" title="Biblioteca de exercícios" sub={`${EXERCISES.length} exercícios com passo a passo`} onClick={() => nav.push('library')} />
+          <Row icon="calendar" title="Histórico de treinos" sub="Calendário e sessões anteriores" onClick={() => nav.push('history')} />
+        </div>
+      </div>
+    </Screen>
+  );
+}
+
+// ---------------- Biblioteca ----------------
+export function Library({ pickFor }) {
+  const nav = useNav();
+  const { act, showToast } = useStore();
+  const [q, setQ] = useState('');
+  const [muscle, setMuscle] = useState(null);
+  const [place, setPlace] = useState('todos');
+  const list = useMemo(() => {
+    const n = q.trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
+    return EXERCISES.filter((e) =>
+      (!muscle || e.muscle === muscle) &&
+      (place === 'todos' || e.place === place || e.place === 'ambos') &&
+      (!n || (e.name + ' ' + e.muscle + ' ' + e.equip).toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').includes(n)));
+  }, [q, muscle, place]);
+  return (
+    <Screen large title={pickFor ? 'Adicionar exercício' : 'Biblioteca'} backLabel="Voltar">
+      <div className="pad col gap-s">
+        <label className="search"><Icon name="search" size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar exercício ou equipamento" aria-label="Buscar" />{q && <button onClick={() => setQ('')} aria-label="Limpar busca"><Icon name="x" size={16} /></button>}</label>
+        <Seg options={[{ value: 'todos', label: 'Todos' }, { value: 'casa', label: 'Em casa' }, { value: 'academia', label: 'Academia' }]} value={place} onChange={setPlace} label="Local" />
+      </div>
+      <div className="chips mt-m" style={{ margin: '1rem 0 0' }}>
+        <Chip on={!muscle} onClick={() => setMuscle(null)}>Todos</Chip>
+        {MUSCLES.map((m) => <Chip key={m} on={muscle === m} onClick={() => setMuscle(muscle === m ? null : m)}>{m}</Chip>)}
+      </div>
+      <div className="section" style={{ marginTop: '1rem' }}>
+        {list.length === 0 ? (
+          <Empty icon="search" title="Nada encontrado" text="Tente outro nome, músculo ou tire os filtros." action={<Btn kind="tinted" size="sm" onClick={() => { setQ(''); setMuscle(null); setPlace('todos'); }}>Limpar filtros</Btn>} />
+        ) : (
+          <div className="list">
+            {list.map((e) => (
+              <Tap key={e.id} className="list-row" onClick={() => {
+                if (pickFor) { act.addToPlan(pickFor, e.id); haptics.success(); showToast(`${e.name} adicionado ao Treino ${pickFor}`); nav.pop(); }
+                else nav.push('exercise', { id: e.id });
+              }}>
+                <ExArt id={e.id} size={48} radius={12} />
+                <span className="grow col" style={{ gap: 2 }}><span className="t-h3">{e.name}</span><span className="t-cap ell">{e.muscle} · {e.equip}</span></span>
+                {pickFor ? <Icon name="plus" size={20} className="acc-t" /> : <Icon name="fwd" size={18} className="chev dim" />}
+              </Tap>
+            ))}
+          </div>
+        )}
+        <p className="t-cap" style={{ textAlign: 'center', marginTop: '.75rem' }}>{list.length} exercícios</p>
+      </div>
+    </Screen>
+  );
+}
+
+// ---------------- Detalhe do exercício ----------------
+export function Exercise({ id = 'supino-reto' }) {
+  const nav = useNav();
+  const ex = exById(id);
+  const hist = LOAD_HISTORY[id];
+  const subs = substitutes(id).slice(0, 3);
+  return (
+    <Screen title={ex.name} titleAlways={false} large={false}>
+      <div className="pad"><div style={{ aspectRatio: '1.3' }}><ExArt id={ex.id} size="fill" radius={24} tag="GIF" live /></div></div>
+      <div className="pad mt-m col gap-s">
+        <h1 className="t-title" style={{ margin: 0 }}>{ex.name}</h1>
+        <div className="row wrap gap-xs"><Chip sm tint>{ex.muscle}</Chip>{ex.sec.map((m) => <Chip sm key={m}>{m}</Chip>)}<Chip sm>{ex.level}</Chip></div>
+        <div className="row gap-l mt-s t-cap"><span className="row gap-xs"><Icon name="dumbbell" size={16} />{ex.equip}</span><span className="row gap-xs"><Icon name={ex.place === 'academia' ? 'gym' : 'home'} size={16} />{ex.place === 'ambos' ? 'Casa ou academia' : ex.place === 'casa' ? 'Em casa' : 'Academia'}</span></div>
+      </div>
+      {hist && (
+        <div className="section">
+          <div className="card row">
+            <Icon name="trophy" size={22} className="acc-t" />
+            <span className="grow col" style={{ gap: 2 }}><span className="t-cap">Sua melhor marca</span><span className="num-md tnum">{Math.max(...hist).toLocaleString('pt-BR')} kg</span></span>
+            <span className="t-cap acc-t tnum" style={{ fontWeight: 650 }}>+{(hist.at(-1) - hist[0]).toLocaleString('pt-BR')} kg em 8 sem.</span>
+          </div>
+        </div>
+      )}
+      <div className="section">
+        <div className="section-h"><span className="t-h2">Como fazer</span></div>
+        <ol className="list" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+          {ex.cues.map((c, i) => (
+            <li key={i} className="list-row no-icon" style={{ alignItems: 'flex-start' }}>
+              <span className="num-md tnum acc-t" style={{ width: '1.5rem', fontSize: '1.125rem' }}>{i + 1}</span>
+              <span className="t-body grow">{c}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div className="section">
+        <div className="section-h"><span className="t-h2">Erros comuns</span></div>
+        <div className="list">
+          {ex.mistakes.map((m, i) => <div key={i} className="list-row"><span className="ri danger"><Icon name="x" size={16} stroke={2.4} /></span><span className="t-body grow">{m}</span></div>)}
+        </div>
+      </div>
+      {subs.length > 0 && (
+        <div className="section">
+          <div className="section-h"><span className="t-h2">Variações</span><span className="t-cap">se a máquina estiver ocupada</span></div>
+          <div className="list">
+            {subs.map((e) => (
+              <Tap key={e.id} className="list-row" onClick={() => nav.push('exercise', { id: e.id })}>
+                <ExArt id={e.id} size={44} radius={10} />
+                <span className="grow col" style={{ gap: 2 }}><span className="t-h3">{e.name}</span><span className="t-cap">{e.score}% parecido · {e.tag}</span></span>
+                <Icon name="fwd" size={18} className="chev dim" />
+              </Tap>
+            ))}
+          </div>
+        </div>
+      )}
+    </Screen>
+  );
+}
+
+// ---------------- Editar treino (reordenar, remover, adicionar) ----------------
+export function EditWorkout({ id = 'A' }) {
+  const nav = useNav();
+  const { s, act, showToast } = useStore();
+  const w = s.plan.find((x) => x.id === id);
+  const [order, setOrder] = useState(() => w.exercises.map((e, i) => ({ ...e, _k: e.ex + i })));
+  // mantém sincronizado quando algo é adicionado pela biblioteca
+  const keys = w.exercises.map((e) => e.ex).join();
+  const prevKeys = useRef(keys);
+  if (prevKeys.current !== keys) { prevKeys.current = keys; setOrder(w.exercises.map((e, i) => ({ ...e, _k: e.ex + i + Math.random() }))); }
+
+  const commitOrder = (next) => {
+    setOrder(next);
+  };
+  const orderRef = useRef(order); orderRef.current = order;
+  const onDragEnd = () => {
+    const next = orderRef.current.map(({ _k, ...e }) => e);
+    prevKeys.current = next.map((e) => e.ex).join();
+    act.setPlanExercises(id, next);
+    haptics.snap();
+  };
+  const remove = (idx) => {
+    const item = w.exercises[idx];
+    act.removeFromPlan(id, idx); haptics.tap();
+    showToast(`${exById(item.ex).name} removido`, { icon: 'trash', action: { label: 'Desfazer', run: () => act.restoreToPlan(id, idx, item) } });
+  };
+  return (
+    <Screen title={`Editar Treino ${id}`} right={<Tap className="nav-btn" style={{ fontWeight: 650 }} onClick={() => { nav.pop(); showToast('Treino salvo'); }}>OK</Tap>} left={<span />}>
+      <div className="pad"><p className="t-sub" style={{ margin: '0 0 1rem' }}>Arraste pela alça para mudar a ordem. As cargas de cada exercício são mantidas.</p></div>
+      <div className="pad">
+        <Reorder.Group axis="y" values={order} onReorder={commitOrder} className="col gap-s" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+          {order.map((e) => <EditRow key={e._k} item={e} onDragEnd={onDragEnd} onRemove={() => remove(w.exercises.findIndex((x) => x.ex === e.ex))} />)}
+        </Reorder.Group>
+        <Btn kind="tinted" full className="mt-m" icon="plus" onClick={() => nav.push('library', { pickFor: id })}>Adicionar exercício</Btn>
+      </div>
+    </Screen>
+  );
+}
+function EditRow({ item, onDragEnd, onRemove }) {
+  const ex = exById(item.ex);
+  const controls = useDragControls();
+  return (
+    <Reorder.Item value={item} className="reorder-row" onDragEnd={onDragEnd} dragListener={false} dragControls={controls} whileDrag={{ scale: 1.03, boxShadow: 'var(--shadow)' }} transition={springOr(SPRING.default)} style={{ listStyle: 'none' }}>
+      <ExArt id={ex.id} size={44} radius={10} />
+      <span className="grow col" style={{ gap: 2 }}><span className="t-h3 ell">{ex.name}</span><span className="t-cap tnum">{item.target}</span></span>
+      <Tap className="grip" onClick={onRemove} aria-label={`Remover ${ex.name}`} style={{ color: 'var(--danger)', cursor: 'pointer' }}><Icon name="trash" size={18} /></Tap>
+      <span className="grip" aria-label="Arrastar para reordenar" onPointerDown={(e) => { haptics.tap(); controls.start(e); }}><Icon name="grip" size={22} stroke={3} /></span>
+    </Reorder.Item>
+  );
+}
+
+// ---------------- Ajustar plano ----------------
+export function EditPlan() {
+  const nav = useNav();
+  const { act, profile, showToast } = useStore();
+  const [days, setDays] = useState(profile.days);
+  const [minutes, setMinutes] = useState(profile.minutes);
+  const [place, setPlace] = useState(profile.place === 'casa' ? 'casa' : 'academia');
+  const dirty = days !== profile.days || minutes !== profile.minutes || place !== profile.place;
+  return (
+    <Screen large title="Ajustar plano" footer={<Btn full disabled={!dirty} onClick={() => { act.updateProfile(profile.id, { days, minutes, place }); nav.push('generating', { redo: true }); }}>Gerar plano ajustado</Btn>}>
+      <div className="section col gap-l" style={{ marginTop: '.5rem' }}>
+        <div className="field"><label>Dias por semana</label><Stepper value={days} min={2} max={6} onChange={setDays} format={(v) => `${v} dias`} label="Dias por semana" /></div>
+        <div className="field"><label>Tempo por treino</label><div className="chips wrap" style={{ padding: 0, margin: 0 }}>{[30, 45, 60, 75, 90].map((m) => <Chip key={m} on={minutes === m} onClick={() => setMinutes(m)}>{m} min</Chip>)}</div></div>
+        <div className="field"><label>Onde</label><Seg options={[{ value: 'academia', label: 'Academia' }, { value: 'casa', label: 'Em casa' }]} value={place} onChange={setPlace} label="Onde treina" /></div>
+      </div>
+      <div className="section">
+        <div className="list">
+          <Row icon="refresh" title="Refazer anamnese completa" sub="Objetivo, limitações, equipamentos" onClick={() => nav.push('anamnese', { step: 0, redo: true })} />
+          <Row icon="dumbbell" title="Voltar ao plano original" sub="Desfaz suas edições manuais" onClick={async () => {
+            const ok = await nav.confirm({ title: 'Voltar ao plano original?', message: 'Suas mudanças manuais nos treinos serão perdidas.', confirm: 'Restaurar', destructive: true });
+            if (ok) { act.resetPlan(); showToast('Plano original restaurado'); }
+          }} />
+        </div>
+      </div>
+    </Screen>
+  );
+}

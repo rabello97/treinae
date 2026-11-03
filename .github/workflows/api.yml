@@ -1,0 +1,17 @@
+name: api
+
+on:
+  push:
+    branches: [main]
+    paths: ['api/**', 'contracts/**', '.github/workflows/api.yml']
+  pull_request:
+    paths: ['api/**', 'contracts/**', '.github/workflows/api.yml']
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Ainda não há backend. Quando a stack for escolhida, troque este passo
+      # pelos passos de build e teste (ex.: setup-java + ./mvnw verify).
+      - run: echo "API ainda não iniciada"

@@ -1,0 +1,108 @@
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { motion, useMotionValue, useTransform, animate } from 'motion/react';
+import { useNav, useWidth, ScreenCtx } from './nav';
+import { project, rubberband, velocityTracker, SPRING, prefersReducedMotion } from '../lib/physics';
+import { haptics } from '../lib/haptics';
+
+// Pilha com push/pop e swipe-back pela borda esquerda.
+// Toda animação parte do valor atual de `x` — dá para agarrar um pop no meio e desfazer.
+export default function Stack({ id, entries, render, hidden }) {
+  const ref = useRef(null);
+  const W = useWidth(ref);
+  const nav = useNav();
+  const x = useMotionValue(0);
+  const prevKeys = useRef(entries.map((e) => e.key));
+  const anim = useRef(null);
+  const popToken = useRef(null);
+  const rm = prefersReducedMotion();
+
+  const underX = useTransform(x, (v) => (v - W) * 0.3);
+  const dim = useTransform(x, (v) => 0.38 * (1 - Math.min(1, Math.max(0, v / W))));
+  const topOpacity = useTransform(x, (v) => 1 - Math.min(1, Math.max(0, v / W)));
+
+  const run = (to, opts) => { anim.current?.stop(); anim.current = animate(x, to, opts); return anim.current; };
+
+  useLayoutEffect(() => {
+    const keys = entries.map((e) => e.key);
+    const before = prevKeys.current;
+    const topNew = keys.at(-1), topOld = before.at(-1);
+    if (topNew !== topOld) {
+      if (!before.includes(topNew) && before.length) {
+        // push: entra da direita (com movimento reduzido: aparece com fade)
+        x.set(ref.current?.offsetWidth || W);
+        run(0, rm ? { duration: 0.2, ease: 'easeOut' } : SPRING.default);
+      } else {
+        // pop concluído (ou volta para a raiz): nova tela do topo já no lugar
+        anim.current?.stop(); x.set(0);
+      }
+    }
+    prevKeys.current = keys;
+  }, [entries]);
+
+  const popAnimated = (velocity = 0) => {
+    const token = {}; popToken.current = token;
+    const w = ref.current?.offsetWidth || W;
+    run(w, rm ? { duration: 0.18, ease: 'easeIn' } : { ...SPRING.default, velocity }).then(() => {
+      if (popToken.current === token) { popToken.current = null; nav._removeTop(id); }
+    });
+  };
+
+  useEffect(() => nav.register('stack:' + id, { pop: () => popAnimated(0) }), [id]);
+
+  // --- swipe-back pela borda ---
+  const g = useRef(null);
+  const onDown = (e) => {
+    if (entries.length < 2) return;
+    popToken.current = null; // agarrou no meio de um pop: cancela a remoção
+    anim.current?.stop();
+    g.current = { px: e.clientX, x0: x.get(), t: velocityTracker(), id: e.pointerId, active: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onMove = (e) => {
+    const s = g.current; if (!s || s.id !== e.pointerId) return;
+    let nx = s.x0 + (e.clientX - s.px);
+    if (!s.active && Math.abs(e.clientX - s.px) < 6) return; // histerese pequena
+    s.active = true;
+    if (nx < 0) nx = rubberband(nx, W); // resiste à esquerda em vez de travar
+    x.set(nx); s.t.add(nx);
+  };
+  const onUp = (e) => {
+    const s = g.current; g.current = null; if (!s) return;
+    if (!s.active) { x.set(s.x0); if (s.x0 > 0) popAnimated(0); return; }
+    const v = s.t.get();
+    const projected = x.get() + project(v);
+    // decide pelo SINAL da velocidade quando houve impulso; senão pela posição projetada
+    const commit = Math.abs(v) > 220 ? v > 0 : projected > W / 2;
+    if (commit) { haptics.tap(); popAnimated(v); }
+    else run(0, { ...SPRING.default, velocity: v });
+  };
+
+  const n = entries.length;
+  return (
+    <div className="stack" ref={ref} style={hidden ? { visibility: 'hidden' } : undefined} aria-hidden={hidden || undefined}>
+      {entries.map((e, i) => {
+        const isTop = i === n - 1, isUnder = i === n - 2;
+        const style = isTop && i > 0
+          ? (rm ? { opacity: topOpacity } : { x })
+          : isUnder && !rm ? { x: underX } : undefined;
+        return (
+          <motion.div
+            key={e.key}
+            className={`stack-screen${i < n - 2 ? ' is-hidden' : ''}${isTop && i > 0 && !rm ? ' has-shadow' : ''}`}
+            style={{ ...style, zIndex: i }}
+            aria-hidden={!isTop || undefined}
+            inert={!isTop ? '' : undefined}
+          >
+            <ScreenCtx.Provider value={{ canBack: i > 0, stackId: id, isTop, params: e.params }}>
+              {render(e, isTop)}
+            </ScreenCtx.Provider>
+            {isUnder && !rm && <motion.div className="stack-dim" style={{ opacity: dim }} />}
+            {isTop && i > 0 && (
+              <div className="edge-swipe" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
+            )}
+          </motion.div>
+        );
+      })}
+    </div>
+  );
+}
