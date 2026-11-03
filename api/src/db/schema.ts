@@ -458,6 +458,33 @@ export const bodyMeasurements = pgTable('body_measurements', {
   updatedAt: now(),
 }, (t) => [index('body_measurements_profile_date_idx').on(t.profileId, t.date)]);
 
+// Entrevista alimentar e cardápio gerado
+export const nutritionPreferences = pgTable('nutrition_preferences', {
+  profileId: uuid().primaryKey().references(() => profiles.id, { onDelete: 'cascade' }),
+  data: jsonb().notNull(),
+  updatedAt: now(),
+});
+
+export const mealPlans = pgTable('meal_plans', {
+  id: uuid().primaryKey().defaultRandom(),
+  profileId: uuid().notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+  status: text().notNull().default('active'), // active | archived
+  kcal: integer().notNull(), proteinG: integer().notNull(), carbsG: integer().notNull(), fatG: integer().notNull(),
+  seed: integer().notNull().default(0),
+  createdAt: now(),
+}, (t) => [index('meal_plans_profile_idx').on(t.profileId, t.status)]);
+
+export const mealPlanItems = pgTable('meal_plan_items', {
+  id: uuid().primaryKey().defaultRandom(),
+  mealPlanId: uuid().notNull().references(() => mealPlans.id, { onDelete: 'cascade' }),
+  meal: text().notNull(),
+  mealPosition: integer().notNull(),
+  position: integer().notNull(),
+  role: text().notNull(),
+  foodId: text().notNull().references(() => foods.id),
+  grams: real().notNull(),
+}, (t) => [index('meal_plan_items_plan_idx').on(t.mealPlanId)]);
+
 export const legalDocuments = pgTable('legal_documents', {
   slug: text().notNull(), // termos | privacidade
   version: text().notNull(),

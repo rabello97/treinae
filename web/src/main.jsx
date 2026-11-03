@@ -21,6 +21,8 @@ const PUSHED = {
   'measure-add': ['progresso', [{ name: 'measurements' }, { name: 'measure-add' }]],
   'meal-add': ['alimentacao', [{ name: 'meal-add', params: { slot: 'Jantar' } }]],
   'meal-week': ['alimentacao', [{ name: 'meal-week' }]],
+  'diet-interview': ['alimentacao', [{ name: 'diet-interview' }]],
+  'meal-plan': ['alimentacao', [{ name: 'meal-plan' }]],
 };
 const CONTA = ['perfil', 'family', 'invite', 'edit-profile', 'appearance', 'notifications', 'units', 'install-app', 'data-export', 'help', 'legal', 'about', 'account', 'delete-account', 'add-profile'];
 const SHEET_OVER_EXEC = ['swap', 'rest', 'coach', 'pain'];

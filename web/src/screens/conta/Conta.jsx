@@ -15,6 +15,7 @@ import { haptics } from '../../lib/haptics';
 import { SPRING, springOr } from '../../lib/physics';
 import { SCREENS } from '../registry';
 import { AppIcon } from '../entrada/Inicio';
+import Logo from '../../ui/Logo';
 import { isStandalone, notifPermission, askNotifications, platform } from '../../lib/pwa';
 
 const FREE_PROFILES = 2;
@@ -487,8 +488,7 @@ export function About() {
   return (
     <Screen title="Sobre" backLabel="Perfil">
       <div className="col center gap-s" style={{ padding: '1.5rem 1rem' }}>
-        <AppIcon size={80} />
-        <span className="t-title mt-s">Treinaê</span>
+        <Logo height={52} style={{ color: 'var(--tx)' }} />
         <span className="t-cap tnum">Versão 2.0.0 (1)</span>
       </div>
       <div className="section" style={{ marginTop: 0 }}>

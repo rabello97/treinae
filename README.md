@@ -51,10 +51,10 @@ Sem `VITE_API_URL` o front roda em **modo demonstração** (dados de exemplo e l
 
 | Parte | Situação |
 | --- | --- |
-| Front-end (56 telas, modo real e demonstração) | ✅ pronto |
+| Front-end (61 telas, modo real e demonstração) | ✅ pronto |
 | Especificação do backend (revisada) | ✅ pronta |
 | Contrato OpenAPI + schema do plano da IA | ✅ gerados |
-| Backend (65 rotas, 40 testes) | ✅ pronto |
+| Backend (74 rotas, 49 testes) | ✅ pronto |
 | Deploy (Railway + Vercel) | ⏳ configurar variáveis |
 | IA do personal | ⏳ escolher provedor (hoje: template + regras) |
 | Login Google/Apple, pagamento, push | ⏳ preencher chaves |

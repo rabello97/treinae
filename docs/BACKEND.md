@@ -4,7 +4,7 @@ Documento derivado das telas da v2 do front (PWA). Para cada tela: o que ela mos
 
 > Convenções: API REST com JSON, autenticação por token (JWT de acesso curto + refresh), datas em ISO 8601 UTC, IDs em UUID (exceção: catálogo de exercícios e alimentos usa slug legível, ex. `supino-reto`, `feijao`), pesos em kg (conversão para lb só na exibição), valores monetários em centavos. Os nomes de tela entre crases são os mesmos do `?tela=` do front.
 
-> **Implementação:** `api/` (Node 22 + TypeScript, Fastify 5, Drizzle ORM, PostgreSQL 16). Contrato gerado em `contracts/openapi.json`; schema do plano da IA em `contracts/plan.schema.json`. 65 rotas, 40 testes de integração.
+> **Implementação:** `api/` (Node 22 + TypeScript, Fastify 5, Drizzle ORM, PostgreSQL 16). Contrato gerado em `contracts/openapi.json`; schema do plano da IA em `contracts/plan.schema.json`. 74 rotas (89 operações), 49 testes de integração.
 
 ## 0. Revisão desta versão (o que mudou em relação ao rascunho)
 
@@ -266,6 +266,20 @@ Documento derivado das telas da v2 do front (PWA). Para cada tela: o que ela mos
 - **Lê:** `GET /profiles/{id}/nutrition/weeks/{iso_week}` → `{ days: [{ date, kcal }], avg_kcal, days_near_goal, max_day }` + nota curta do personal (cacheada, gerada 1×/semana).
 - "Perto da meta" = |kcal − meta| ≤ 200.
 
+#### `diet-interview` — Entrevista do cardápio (5 passos)
+- Refeições por dia (3–6) · restrições (vegetariano, vegano, sem lactose, sem glúten) · o que a pessoa come (`likes`, mínimo 3) · o que não come (`dislikes`) · orçamento (`economico|moderado|livre`) e rotina (`cozinho|marmita|pratico`).
+- **Lê:** `GET /diet/foods` (catálogo da entrevista, com grupo, papel no prato e flags de restrição).
+- **Ação:** `PUT /profiles/{id}/nutrition/preferences` e depois `POST /profiles/{id}/meal-plan/generate`. Exige consentimento de dados de saúde.
+
+#### `meal-plan` — Cardápio
+- **Lê:** `GET /profiles/{id}/meal-plan` (`404 no_meal_plan` antes da entrevista) → `{ goal, totals, meals: [{ key, label, diary_meal, kcal, protein_g, items: [{ id, food_id, name, role, grams, measure, kcal, protein_g, carbs_g, fat_g }] }] }`.
+- **Montagem (sem IA, determinística, `domain/mealplan.ts`):** divide a meta do dia entre as refeições; cada refeição tem papéis fixos (café: pão/cereal, proteína, fruta, bebida; almoço/jantar: carboidrato, feijão, proteína, 2 vegetais, azeite). Escolhe primeiro o que a pessoa marcou, nunca o que ela não come, sempre respeitando restrições; o orçamento barra os caros, menos os que ela marcou. Proteína cobre ~85% da meta de proteína, carboidrato fecha as calorias, um laço ajusta porções até ±5% da refeição e o azeite corrige gordura baixa. Porções saem em medida caseira ("1½ × pão francês (75 g)").
+- **Ações:** `POST …/meal-plan/generate { vary: true }` (outra combinação) · `POST …/meal-plan/meals/{meal}/log { date, entry_ids[] }` (o "Comi isso": vira entradas no diário, ids gerados no aparelho).
+
+#### `meal-swap` — Trocar alimento (sheet)
+- **Lê:** `GET …/meal-plan/items/{itemId}/alternatives` → mesmo papel; proteína troca por proteína equivalente, o resto por calorias equivalentes.
+- **Ação:** `PUT …/meal-plan/items/{itemId} { food_id }` (`400 invalid_swap` se o alimento não serve para aquele papel).
+
 ---
 
 ### 2.5 Progresso
@@ -276,6 +290,10 @@ Documento derivado das telas da v2 do front (PWA). Para cada tela: o que ela mos
 - `GET /profiles/{id}/progress/muscles?week=` → `{ peito: "hi", triceps: "hi", costas: "mid", … }` (mapa do corpo)
   - *hi* = top 2 grupos por séries efetivas na semana; *mid* = trabalhado ao menos 1×.
 - `GET /profiles/{id}/records?limit=3`
+
+#### `measurements` / `measure-add` — Medidas corporais
+- **Lê:** `GET /profiles/{id}/measurements` → registros com peso, % de gordura, pescoço, peito, cintura, quadril, braço, coxa e panturrilha (todos opcionais).
+- **Ação:** `PUT /profiles/{id}/measurements/{mid}` (id gerado no aparelho; funciona offline) · `DELETE` para apagar. Registrar peso atualiza o peso do perfil (e a meta calórica).
 
 #### `history`
 - **Lê:** `GET /profiles/{id}/sessions/calendar?month=2026-10` → `[{ date, plan_code }]`
@@ -396,6 +414,10 @@ exercise (catálogo global) ─< exercise_media
 | **food** | id, source (taco, off), name, portion_label, portion_g, kcal, protein_g, carbs_g, fat_g, barcode? |
 | **nutrition_entry** | id (gerado no aparelho), profile_id, date, meal, food_id, qty, grams, kcal/proteína/carbo/gordura (snapshot), created_at, updated_at, deleted_at? |
 | **nutrition_goal** | profile_id, kcal, protein_g, carbs_g, fat_g, source (auto, manual) |
+| **body_measurement** | id (gerado no aparelho), profile_id, date, weight_kg, body_fat_pct, neck_cm, chest_cm, waist_cm, hip_cm, arm_cm, thigh_cm, calf_cm, note |
+| **nutrition_preferences** | profile_id (pk), data jsonb (respostas da entrevista do cardápio) |
+| **meal_plan** | id, profile_id, kcal, protein_g, carbs_g, fat_g, seed, status (active, archived), created_at |
+| **meal_plan_item** | id, meal_plan_id, meal, meal_position, position, role, food_id, grams |
 | **notification_settings** | profile_id, workout_reminder, time, weekdays int[], rest_end, weekly_summary, tz |
 | **push_subscription** | id, account_id, profile_id, endpoint (único), p256dh, auth, user_agent, created_at, last_ok_at |
 | **invite** | id, account_id, code, expires_at, accepted_by_account_id?, profile_id?, status |
@@ -541,6 +563,16 @@ Gerada de `contracts/openapi.json` (`npm run contracts` em `api/`). Rotas de per
 | catálogo | GET | `/exercises/{id}` | pública |
 | catálogo | GET | `/exercises/{id}/substitutes` | token |
 | catálogo | GET | `/profiles/{id}/exercises/{eid}/stats` | token |
+| alimentação | GET | `/foods` | pública |
+| alimentação | GET | `/foods/{id}` | pública |
+| alimentação | DELETE | `/nutrition/entries/{eid}` | token |
+| alimentação | GET | `/profiles/{id}/foods/frequent` | token |
+| alimentação | GET | `/profiles/{id}/nutrition/days/{date}` | token |
+| alimentação | POST | `/profiles/{id}/nutrition/entries` | token |
+| alimentação | PUT | `/profiles/{id}/nutrition/entries/{eid}` | token |
+| alimentação | GET | `/profiles/{id}/nutrition/goal` | token |
+| alimentação | PUT | `/profiles/{id}/nutrition/goal` | token |
+| alimentação | GET | `/profiles/{id}/nutrition/weeks/{week}` | token |
 | plano | GET | `/jobs/{id}` | token |
 | plano | GET | `/jobs/{id}/events` | token |
 | plano | GET | `/plan-workouts/{id}` | token |
@@ -557,23 +589,13 @@ Gerada de `contracts/openapi.json` (`npm run contracts` em `api/`). Rotas de per
 | treino | DELETE | `/sessions/{sid}/sets/{setId}` | token |
 | treino | PUT | `/sessions/{sid}/sets/{setId}` | token |
 | treino | POST | `/sessions/{sid}/swaps` | token |
-| hoje | GET | `/profiles/{id}/today` | token |
 | progresso | GET | `/profiles/{id}/progress/loads` | token |
 | progresso | GET | `/profiles/{id}/progress/muscles` | token |
 | progresso | GET | `/profiles/{id}/progress/summary` | token |
 | progresso | GET | `/profiles/{id}/records` | token |
 | progresso | GET | `/profiles/{id}/sessions` | token |
 | progresso | GET | `/profiles/{id}/sessions/calendar` | token |
-| alimentação | GET | `/foods` | pública |
-| alimentação | GET | `/foods/{id}` | pública |
-| alimentação | DELETE | `/nutrition/entries/{eid}` | token |
-| alimentação | GET | `/profiles/{id}/foods/frequent` | token |
-| alimentação | GET | `/profiles/{id}/nutrition/days/{date}` | token |
-| alimentação | POST | `/profiles/{id}/nutrition/entries` | token |
-| alimentação | PUT | `/profiles/{id}/nutrition/entries/{eid}` | token |
-| alimentação | GET | `/profiles/{id}/nutrition/goal` | token |
-| alimentação | PUT | `/profiles/{id}/nutrition/goal` | token |
-| alimentação | GET | `/profiles/{id}/nutrition/weeks/{week}` | token |
+| hoje | GET | `/profiles/{id}/today` | token |
 | personal | GET | `/profiles/{id}/coach/messages` | token |
 | personal | POST | `/profiles/{id}/coach/messages` | token |
 | família | GET | `/invites` | token |
@@ -584,3 +606,14 @@ Gerada de `contracts/openapi.json` (`npm run contracts` em `api/`). Rotas de per
 | assinatura | POST | `/billing/checkout` | token |
 | assinatura | GET | `/billing/plans` | pública |
 | sync | GET | `/sync` | token |
+| medidas | GET | `/profiles/{id}/measurements` | token |
+| medidas | DELETE | `/profiles/{id}/measurements/{mid}` | token |
+| medidas | PUT | `/profiles/{id}/measurements/{mid}` | token |
+| cardápio | GET | `/diet/foods` | pública |
+| cardápio | GET | `/profiles/{id}/meal-plan` | token |
+| cardápio | POST | `/profiles/{id}/meal-plan/generate` | token |
+| cardápio | PUT | `/profiles/{id}/meal-plan/items/{itemId}` | token |
+| cardápio | GET | `/profiles/{id}/meal-plan/items/{itemId}/alternatives` | token |
+| cardápio | POST | `/profiles/{id}/meal-plan/meals/{meal}/log` | token |
+| cardápio | GET | `/profiles/{id}/nutrition/preferences` | token |
+| cardápio | PUT | `/profiles/{id}/nutrition/preferences` | token |

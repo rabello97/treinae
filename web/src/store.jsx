@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { DEMO_MEAL_PLAN } from './data/diet';
 import { DEFAULT_PROFILES, PLAN, DEFAULT_MEALS, FOODS, KCAL_GOAL, MEASUREMENTS } from './data/mock';
 import { enqueue } from './api/outbox';
 import { invalidate } from './api/remote';
@@ -57,6 +58,8 @@ function initialState() {
     workout: null,            // treino em andamento
     meals: LIVE ? EMPTY_MEALS : DEFAULT_MEALS,
     foods: {},                // alimentos vindos da API (além dos locais)
+    mealPlan: LIVE ? null : DEMO_MEAL_PLAN,
+    dietPrefs: null,
     measurements: LIVE ? [] : MEASUREMENTS, // no modo real: só os registrados aqui que ainda não subiram
     measurementsDeleted: [],
     kcalGoal: KCAL_GOAL,

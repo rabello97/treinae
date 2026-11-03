@@ -3302,6 +3302,452 @@
           }
         }
       }
+    },
+    "/diet/foods": {
+      "get": {
+        "tags": [
+          "cardápio"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/profiles/{id}/nutrition/preferences": {
+      "get": {
+        "tags": [
+          "cardápio"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "cardápio"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "meals_per_day": {
+                    "type": "integer",
+                    "minimum": 3,
+                    "maximum": 6
+                  },
+                  "restrictions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "vegetariano",
+                        "vegano",
+                        "sem_lactose",
+                        "sem_gluten"
+                      ]
+                    },
+                    "maxItems": 4,
+                    "default": []
+                  },
+                  "likes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "pao",
+                        "taco-52",
+                        "taco-533",
+                        "taco-551",
+                        "aveia",
+                        "taco-13",
+                        "ovo",
+                        "taco-490",
+                        "queijo",
+                        "taco-463",
+                        "whey",
+                        "pasta-amendoim",
+                        "taco-584",
+                        "iogurte",
+                        "leite",
+                        "leite-desnatado",
+                        "bebida-vegetal",
+                        "cafe",
+                        "cafe-preto",
+                        "arroz",
+                        "taco-1",
+                        "macarrao",
+                        "batata-doce",
+                        "taco-91",
+                        "taco-129",
+                        "feijao",
+                        "taco-567",
+                        "taco-577",
+                        "frango",
+                        "taco-398",
+                        "carne",
+                        "taco-326",
+                        "taco-304",
+                        "taco-277",
+                        "taco-319",
+                        "taco-490",
+                        "taco-584",
+                        "salada",
+                        "taco-157",
+                        "taco-100",
+                        "taco-109",
+                        "taco-70",
+                        "taco-97",
+                        "taco-112",
+                        "banana",
+                        "taco-222",
+                        "taco-226",
+                        "taco-214",
+                        "taco-228",
+                        "taco-235",
+                        "taco-239",
+                        "taco-256",
+                        "taco-260"
+                      ]
+                    },
+                    "maxItems": 80,
+                    "default": []
+                  },
+                  "dislikes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "pao",
+                        "taco-52",
+                        "taco-533",
+                        "taco-551",
+                        "aveia",
+                        "taco-13",
+                        "ovo",
+                        "taco-490",
+                        "queijo",
+                        "taco-463",
+                        "whey",
+                        "pasta-amendoim",
+                        "taco-584",
+                        "iogurte",
+                        "leite",
+                        "leite-desnatado",
+                        "bebida-vegetal",
+                        "cafe",
+                        "cafe-preto",
+                        "arroz",
+                        "taco-1",
+                        "macarrao",
+                        "batata-doce",
+                        "taco-91",
+                        "taco-129",
+                        "feijao",
+                        "taco-567",
+                        "taco-577",
+                        "frango",
+                        "taco-398",
+                        "carne",
+                        "taco-326",
+                        "taco-304",
+                        "taco-277",
+                        "taco-319",
+                        "taco-490",
+                        "taco-584",
+                        "salada",
+                        "taco-157",
+                        "taco-100",
+                        "taco-109",
+                        "taco-70",
+                        "taco-97",
+                        "taco-112",
+                        "banana",
+                        "taco-222",
+                        "taco-226",
+                        "taco-214",
+                        "taco-228",
+                        "taco-235",
+                        "taco-239",
+                        "taco-256",
+                        "taco-260"
+                      ]
+                    },
+                    "maxItems": 80,
+                    "default": []
+                  },
+                  "budget": {
+                    "type": "string",
+                    "enum": [
+                      "economico",
+                      "moderado",
+                      "livre"
+                    ],
+                    "default": "moderado"
+                  },
+                  "routine": {
+                    "type": "string",
+                    "enum": [
+                      "cozinho",
+                      "marmita",
+                      "pratico"
+                    ],
+                    "default": "cozinho"
+                  }
+                },
+                "required": [
+                  "meals_per_day"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/profiles/{id}/meal-plan/generate": {
+      "post": {
+        "tags": [
+          "cardápio"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "vary": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "additionalProperties": false,
+                "default": {
+                  "vary": false
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/profiles/{id}/meal-plan": {
+      "get": {
+        "tags": [
+          "cardápio"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/profiles/{id}/meal-plan/items/{itemId}/alternatives": {
+      "get": {
+        "tags": [
+          "cardápio"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/profiles/{id}/meal-plan/items/{itemId}": {
+      "put": {
+        "tags": [
+          "cardápio"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "food_id": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                },
+                "required": [
+                  "food_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "itemId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/profiles/{id}/meal-plan/meals/{meal}/log": {
+      "post": {
+        "tags": [
+          "cardápio"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "date": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "entry_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "maxItems": 12
+                  }
+                },
+                "required": [
+                  "entry_ids"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "in": "path",
+            "name": "meal",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
     }
   },
   "security": [

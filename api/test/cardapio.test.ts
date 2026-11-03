@@ -1,0 +1,79 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { getApp, onboarded, randomUUID } from './helpers.js';
+import { sqlClient } from '../src/db/client.js';
+
+beforeAll(async () => { await getApp(); });
+afterAll(async () => { const a = await getApp(); await a.close(); await sqlClient.end(); });
+
+const PREFS = { meals_per_day: 4, restrictions: [], likes: ['pao', 'ovo', 'arroz', 'feijao', 'frango', 'carne', 'banana', 'salada'], dislikes: ['taco-319'], budget: 'moderado', routine: 'cozinho' };
+
+describe('cardápio', () => {
+  it('exige entrevista e consentimento; gera dentro da meta com o que a pessoa come', async () => {
+    const { c, profileId } = await onboarded({ plan: false });
+    expect((await c.post(`/profiles/${profileId}/meal-plan/generate`, {})).body.error).toBe('preferences_required');
+    expect((await c.put(`/profiles/${profileId}/nutrition/preferences`, PREFS)).status).toBe(200);
+    const plan = (await c.post(`/profiles/${profileId}/meal-plan/generate`, {})).body;
+    expect(plan.meals.map((m: any) => m.key)).toEqual(['cafe', 'almoco', 'lanche', 'jantar']);
+    // dentro de ±10% da meta de calorias e ao menos 85% da proteína
+    expect(Math.abs(plan.totals.kcal - plan.goal.kcal) / plan.goal.kcal).toBeLessThan(0.1);
+    expect(plan.totals.protein_g).toBeGreaterThan(plan.goal.protein_g * 0.85);
+    const ids = plan.meals.flatMap((m: any) => m.items.map((i: any) => i.food_id));
+    expect(ids).toContain('arroz'); expect(ids).toContain('feijao'); expect(ids).toContain('frango'); expect(ids).toContain('pao');
+    expect(ids).not.toContain('taco-319'); // não come sardinha
+    expect(plan.meals[0].items[0].measure).toMatch(/pão francês/);
+    // com duas proteínas marcadas, almoço e jantar alternam
+    const prot = plan.meals.filter((m: any) => ['almoco', 'jantar'].includes(m.key)).map((m: any) => m.items.find((i: any) => i.role === 'proteina')?.food_id);
+    expect(new Set(prot).size).toBe(2);
+  });
+
+  it('respeita vegano, sem glúten e orçamento', async () => {
+    const { c, profileId } = await onboarded({ plan: false });
+    await c.put(`/profiles/${profileId}/nutrition/preferences`, { meals_per_day: 5, restrictions: ['vegano', 'sem_gluten'], likes: [], dislikes: [], budget: 'livre', routine: 'pratico' });
+    const plan = (await c.post(`/profiles/${profileId}/meal-plan/generate`, {})).body;
+    expect(plan.meals).toHaveLength(5);
+    const ids = plan.meals.flatMap((m: any) => m.items.map((i: any) => i.food_id));
+    for (const bad of ['frango', 'carne', 'ovo', 'queijo', 'iogurte', 'pao', 'macarrao', 'leite', 'cafe', 'whey']) expect(ids).not.toContain(bad);
+    expect(ids.some((i: string) => ['taco-584', 'feijao', 'taco-567', 'taco-577'].includes(i))).toBe(true);
+    const cheap = await onboarded({ plan: false });
+    await cheap.c.put(`/profiles/${cheap.profileId}/nutrition/preferences`, { ...PREFS, likes: [], budget: 'economico' });
+    const p2 = (await cheap.c.post(`/profiles/${cheap.profileId}/meal-plan/generate`, {})).body;
+    expect(p2.meals.flatMap((m: any) => m.items.map((i: any) => i.food_id))).not.toContain('whey');
+  });
+
+  it('troca de alimento equivalente, variar e registrar no diário', async () => {
+    const { c, profileId } = await onboarded({ plan: false });
+    await c.put(`/profiles/${profileId}/nutrition/preferences`, PREFS);
+    const plan = (await c.post(`/profiles/${profileId}/meal-plan/generate`, {})).body;
+    const almoco = plan.meals.find((m: any) => m.key === 'almoco');
+    const frango = almoco.items.find((i: any) => i.role === 'proteina');
+    const alts = (await c.get(`/profiles/${profileId}/meal-plan/items/${frango.id}/alternatives`)).body.items;
+    expect(alts.length).toBeGreaterThan(2);
+    const carne = alts.find((a: any) => a.food_id === 'carne');
+    // troca mantém a proteína parecida
+    expect(Math.abs(carne.protein_g - frango.protein_g)).toBeLessThan(8);
+    const after = (await c.put(`/profiles/${profileId}/meal-plan/items/${frango.id}`, { food_id: 'carne' })).body;
+    expect(after.meals.find((m: any) => m.key === 'almoco').items.find((i: any) => i.role === 'proteina').food_id).toBe('carne');
+    expect((await c.put(`/profiles/${profileId}/meal-plan/items/${frango.id}`, { food_id: 'banana' })).body.error).toBe('invalid_swap');
+    const varied = (await c.post(`/profiles/${profileId}/meal-plan/generate`, { vary: true })).body;
+    expect(varied.id).not.toBe(plan.id);
+    const ids = almoco.items.map(() => randomUUID());
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+    const vAlmoco = varied.meals.find((m: any) => m.key === 'almoco');
+    const log = await c.post(`/profiles/${profileId}/meal-plan/meals/almoco/log`, { date: today, entry_ids: vAlmoco.items.map(() => randomUUID()).concat(ids).slice(0, vAlmoco.items.length) });
+    expect(log.status).toBe(201);
+    const day = (await c.get(`/profiles/${profileId}/nutrition/days/${today}`)).body;
+    expect(day.meals.almoco).toHaveLength(vAlmoco.items.length);
+    expect(Math.abs(day.totals.kcal - vAlmoco.kcal)).toBeLessThanOrEqual(3);
+    const cat = (await c.get('/diet/foods')).body.items;
+    expect(cat.length).toBeGreaterThan(40);
+  });
+
+  it('o que a pessoa marcou entra mesmo fora do orçamento', async () => {
+    const { c, profileId } = await onboarded({ plan: false });
+    await c.put(`/profiles/${profileId}/nutrition/preferences`, { meals_per_day: 4, restrictions: ['vegetariano'], likes: ['taco-52', 'ovo', 'taco-1', 'taco-567', 'taco-584'], dislikes: [], budget: 'moderado', routine: 'cozinho' });
+    const plan = (await c.post(`/profiles/${profileId}/meal-plan/generate`, {})).body;
+    const almoco = plan.meals.find((m: any) => m.key === 'almoco');
+    expect(almoco.items.find((i: any) => i.role === 'proteina').food_id).toBe('taco-584'); // tofu é caro, mas foi marcado
+    expect(almoco.items[0].name).toBe('Arroz integral'); // nome de prato, não de tabela
+  });
+});

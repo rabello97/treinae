@@ -835,3 +835,6 @@ textarea.input { height: 6rem; padding: .875rem 1rem; resize: none; line-height:
 .measure-input input::placeholder { color: var(--tx3, var(--tx2)); opacity: .6; font-weight: 500; }
 .measure-input .t-cap { width: 1.5rem; }
 .chips-bleed { margin-left: -1rem; margin-right: -1rem; padding: 0 1rem; }
+
+/* Ícone da marca: corredor verde sobre fundo escuro, igual ao ícone do PWA */
+.app-icon.brand { background: #0B0D0F; color: #A0DC04; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), 0 10px 30px -12px rgba(160,220,4,.45); }

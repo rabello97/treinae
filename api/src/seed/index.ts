@@ -103,7 +103,8 @@ export async function seedAll() {
 export async function seedIfEmpty(log: { info: (o: unknown, m?: string) => void }) {
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(exercises).where(sql`${exercises.curated} = true`);
   const [{ f }] = await db.select({ f: sql<number>`count(*)::int` }).from(foods);
-  if (n < CURATED.length || f === 0) log.info(await seedAll(), 'seed aplicado');
+  const foodsInFile = (dataFile('foods.json') as unknown[]).length;
+  if (n < CURATED.length || f < foodsInFile) log.info(await seedAll(), 'seed aplicado');
   else await seedLegal();
 }
 

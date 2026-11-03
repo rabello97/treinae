@@ -6,20 +6,12 @@ import * as live from '../../api/live';
 import { socialIdToken, socialAvailable } from '../../api/social';
 import { Screen, Btn, Tap, Avatar, ExArt } from '../../ui/kit';
 import Icon from '../../ui/Icon';
+import Logo, { AppIcon } from '../../ui/Logo';
 import { project, rubberband, velocityTracker, SPRING, springOr } from '../../lib/physics';
 import { haptics } from '../../lib/haptics';
 
-// Ícone do app (proposta): halter estilizado + faísca da IA sobre a cor da paleta.
-export function AppIcon({ size = 88 }) {
-  return (
-    <div className="app-icon" style={{ width: size, height: size, borderRadius: size * 0.27 }} aria-hidden>
-      <svg viewBox="0 0 64 64" width={size * 0.62} height={size * 0.62} fill="none" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round">
-        <path d="M14 32h36M20 22v20M44 22v20M10 27v10M54 27v10" />
-        <path d="M46 6l1.8 4.6L52.4 12.4 47.8 14.2 46 18.8 44.2 14.2 39.6 12.4 44.2 10.6z" fill="currentColor" strokeWidth="2" strokeLinejoin="round" />
-      </svg>
-    </div>
-  );
-}
+// Ícone e logo do app: ui/Logo.jsx
+export { AppIcon };
 
 // ---------------- Splash ----------------
 // Para onde ir depois de entrar (modo real): convite → termos → primeiro perfil → escolher perfil → app.
@@ -52,8 +44,7 @@ export function Splash() {
     <div className="splash">
       <div className="glow-bg" style={{ top: '15%' }} />
       <motion.div className="col center gap-l" initial={{ scale: 0.86, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={springOr(SPRING.default)}>
-        <AppIcon size={96} />
-        <span className="t-title">Treinaê</span>
+        <Logo height={72} style={{ color: 'var(--tx)' }} />
       </motion.div>
     </div>
   );
@@ -105,6 +96,7 @@ export function Welcome() {
     <div className="screen">
       <div className="glow-bg" />
       <div className="navbar"><div className="navbar-in">
+        <Logo height={26} style={{ color: 'var(--tx)', marginLeft: 'var(--gut)' }} />
         <div className="navbar-spacer" />
         {!last && <Tap className="nav-btn plain" style={{ color: 'var(--tx2)' }} onClick={() => go(PAGES.length - 1)}>Pular</Tap>}
       </div></div>

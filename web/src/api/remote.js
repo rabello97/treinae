@@ -9,6 +9,8 @@ const write = (k, v) => { mem.set(k, v); try { localStorage.setItem(CK + k, JSON
 const bus = new Set();
 
 export function invalidate(prefix) { bus.forEach((f) => f(prefix)); }
+// grava um valor já conhecido (resposta de um POST/PUT) sem buscar de novo
+export function prime(path, value) { write(path, value); bus.forEach((f) => f(path, value)); }
 export function clearCache() {
   mem.clear();
   try { Object.keys(localStorage).filter((k) => k.startsWith(CK)).forEach((k) => localStorage.removeItem(k)); } catch { /* ok */ }
@@ -30,7 +32,7 @@ export function useRemote(path, demo) {
     load();
   }, [path]);
   useEffect(() => {
-    const f = (prefix) => { if (path && path.startsWith(prefix)) load(); };
+    const f = (prefix, value) => { if (!path) return; if (value !== undefined && path === prefix) { setData(value); setError(null); } else if (value === undefined && path.startsWith(prefix)) load(); };
     bus.add(f); return () => bus.delete(f);
   }, [path, load]);
   return { data, loading: loading && !data, error, reload: load, live: LIVE };

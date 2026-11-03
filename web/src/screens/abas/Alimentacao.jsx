@@ -6,6 +6,7 @@ import { useRemote } from '../../api/remote';
 import * as live from '../../api/live';
 import { Screen, Btn, Tap, Ring, Bar, Avatar, Stepper, Empty, Chip } from '../../ui/kit';
 import { Sheet } from '../../ui/Overlay';
+import { DietCard } from './Cardapio';
 import Icon from '../../ui/Icon';
 import { FOODS, MEAL_SLOTS, WEEK_KCAL } from '../../data/mock';
 import { haptics } from '../../lib/haptics';
@@ -48,6 +49,8 @@ export default function Alimentacao() {
           </div>
         </div>
       </div>
+
+      <div className="section" style={{ marginTop: '.75rem' }}><DietCard /></div>
 
       {MEAL_SLOTS.map((slot) => {
         const items = meals[slot] || [];
