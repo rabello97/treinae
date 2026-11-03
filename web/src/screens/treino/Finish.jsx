@@ -105,6 +105,20 @@ export default function FinishCover({ entryKey }) {
               </div>
             )}
 
+            {summary?.next_targets?.some((t) => t.reason === 'proxima_variacao' || t.reason === 'variacao_anterior') && (
+              <div className="section">
+                <div className="section-h"><span className="t-h2">No próximo treino</span></div>
+                <div className="list">
+                  {summary.next_targets.filter((t) => t.to_exercise_id).map((t) => (
+                    <div key={t.exercise_id} className="list-row">
+                      <span className="ri acc"><Icon name={t.reason === 'proxima_variacao' ? 'up' : 'down'} size={16} /></span>
+                      <span className="grow col" style={{ gap: 2 }}><span className="t-h3">{t.to_name}</span><span className="t-cap">{t.reason === 'proxima_variacao' ? `Você dominou ${t.name.toLowerCase()}. Subiu de nível.` : `Voltamos um passo para firmar a base.`}</span></span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="section">
               <div className="section-h"><span className="t-h2">Como foi?</span><span className="t-cap">ajuda o personal a calibrar</span></div>
               <Seg options={[{ value: 'facil', label: 'Fácil' }, { value: 'ok', label: 'No ponto' }, { value: 'pesado', label: 'Pesado' }]} value={feel} onChange={setFeel} label="Como foi o treino" />

@@ -32,7 +32,7 @@ export const workoutsFor = (days: number) => Math.min(4, Math.max(2, days));
 export async function eligibleExercises(p: Profile, today: string) {
   const all = await db.select().from(exercises).where(eq(exercises.curated, true));
   const blocked = blockedRegions(p.limitations, p.tempLimitations, today);
-  const place = p.place === 'casa' ? 'casa' : 'academia';
+  const place = p.place === 'casa' ? 'casa' : p.place === 'calistenia' ? 'calistenia' : 'academia';
   return all.filter((e) => availableAt(e as ExLike, place, p.homeEquipment) && !e.stresses.some((s) => blocked.has(s)));
 }
 
@@ -86,7 +86,69 @@ function scheme(goal: string | null, level: string, compound: boolean, conservat
 
 const COMPOUND = new Set(['empurrar_horizontal', 'empurrar_inclinado', 'empurrar_vertical', 'puxar_vertical', 'puxar_horizontal', 'agachar', 'dobradica', 'ponte', 'afundo']);
 
+// ---------------- Calistenia ----------------
+// Cada vaga aceita alternativas (ex.: barra fixa; se não tiver barra, remada invertida).
+type CalSlot = ({ chain: string } | { id: string } | { muscle: string })[];
+const CAL_SPLITS: Record<number, { code: string; name: string; focus: string[]; slots: CalSlot[] }[]> = {
+  2: [
+    { code: 'A', name: 'Corpo inteiro A', focus: ['peito', 'costas', 'pernas'], slots: [[{ chain: 'flexao' }], [{ chain: 'barra' }, { chain: 'remada' }], [{ chain: 'pernas' }], [{ chain: 'ponte' }], [{ chain: 'core' }]] },
+    { code: 'B', name: 'Corpo inteiro B', focus: ['triceps', 'costas', 'pernas'], slots: [[{ chain: 'mergulho' }], [{ chain: 'remada' }, { chain: 'barra' }], [{ chain: 'pernas' }], [{ chain: 'parada' }, { chain: 'flexao' }], [{ id: 'dead-bug' }, { muscle: 'Core' }]] },
+  ],
+  3: [
+    { code: 'A', name: 'Empurrar', focus: ['peito', 'ombros', 'triceps'], slots: [[{ chain: 'flexao' }], [{ chain: 'mergulho' }], [{ chain: 'parada' }], [{ chain: 'flexao' }], [{ chain: 'core' }]] },
+    { code: 'B', name: 'Puxar', focus: ['costas', 'biceps', 'core'], slots: [[{ chain: 'barra' }, { chain: 'remada' }], [{ chain: 'remada' }], [{ chain: 'barra' }], [{ chain: 'core' }], [{ id: 'superman' }]] },
+    { code: 'C', name: 'Pernas e Core', focus: ['pernas', 'gluteos', 'core'], slots: [[{ chain: 'pernas' }], [{ chain: 'pernas' }], [{ chain: 'ponte' }], [{ id: 'agachamento-salto' }], [{ id: 'escalador' }, { muscle: 'Core' }]] },
+  ],
+  4: [
+    { code: 'A', name: 'Empurrar', focus: ['peito', 'triceps'], slots: [[{ chain: 'flexao' }], [{ chain: 'mergulho' }], [{ chain: 'flexao' }], [{ chain: 'mergulho' }]] },
+    { code: 'B', name: 'Puxar', focus: ['costas', 'biceps'], slots: [[{ chain: 'barra' }, { chain: 'remada' }], [{ chain: 'remada' }], [{ chain: 'barra' }], [{ id: 'superman' }]] },
+    { code: 'C', name: 'Pernas', focus: ['pernas', 'gluteos'], slots: [[{ chain: 'pernas' }], [{ chain: 'pernas' }], [{ chain: 'ponte' }], [{ id: 'agachamento-salto' }], [{ chain: 'ponte' }]] },
+    { code: 'D', name: 'Core e Habilidades', focus: ['core', 'ombros'], slots: [[{ chain: 'parada' }], [{ chain: 'core' }], [{ chain: 'core' }], [{ id: 'dead-bug' }], [{ id: 'escalador' }]] },
+  ],
+};
+const TARGET_STEP: Record<string, number> = { iniciante: 0, intermediario: 1, avancado: 2 };
+
+// Variação certa para o nível: a mais difícil que não passa do alvo (ou a mais fácil disponível).
+export function pickInChain(pool: Exercise[], chain: string, level: string) {
+  const members = pool.filter((e) => e.chain === chain).sort((a, b) => (a.step ?? 0) - (b.step ?? 0));
+  if (!members.length) return null;
+  const target = TARGET_STEP[level] ?? 0;
+  return [...members].reverse().find((e) => (e.step ?? 0) <= target) ?? members[0];
+}
+
+export function calisthenicsPlan(p: Profile, eligible: Exercise[]): PlanOutput {
+  const split = CAL_SPLITS[workoutsFor(p.daysPerWeek)];
+  const used = new Set<string>();
+  const workouts = split.map((w) => {
+    const items: PlanOutput['workouts'][number]['exercises'] = [];
+    for (const slot of w.slots) {
+      const pool = eligible.filter((e) => !used.has(e.id));
+      let pick: Exercise | null | undefined = null;
+      for (const alt of slot) {
+        if ('chain' in alt) pick = pickInChain(pool, alt.chain, p.level);
+        else if ('id' in alt) pick = pool.find((e) => e.id === alt.id);
+        else pick = pool.find((e) => e.muscle === alt.muscle);
+        if (pick) break;
+      }
+      if (!pick) continue;
+      used.add(pick.id);
+      const beginner = p.level === 'iniciante';
+      const sets = p.medicalClearanceRecommended || beginner ? 3 : 4;
+      if (pick.timed) items.push({ exercise_id: pick.id, sets: 3, rep_min: pick.id === 'l-sit' ? 10 : 20, rep_max: pick.id === 'l-sit' ? 20 : 40, rest_seconds: 60 });
+      else if (pick.pattern === 'agachar' && pick.id === 'agachamento-salto') items.push({ exercise_id: pick.id, sets: 3, rep_min: 8, rep_max: 12, rest_seconds: 60 });
+      else items.push({ exercise_id: pick.id, sets, rep_min: beginner ? 8 : 6, rep_max: 12, rest_seconds: pick.chain ? 90 : 60 });
+    }
+    while (items.length > 2 && estMinutes(items.map((i) => ({ sets: i.sets, restSeconds: i.rest_seconds }))) > p.minutesPerSession * 1.1) items.pop();
+    return { code: w.code as 'A', name: w.name, focus: w.focus, exercises: items };
+  });
+  return {
+    workouts: workouts.filter((w) => w.exercises.length >= 2),
+    coach_note: 'Na calistenia você evolui trocando a variação: quando fechar as repetições em dois treinos seguidos, eu passo para a próxima.',
+  };
+}
+
 export function templatePlan(p: Profile, eligible: Exercise[]): PlanOutput {
+  if (p.place === 'calistenia') return calisthenicsPlan(p, eligible);
   const split = SPLITS[workoutsFor(p.daysPerWeek)];
   const conservative = p.medicalClearanceRecommended;
   const used = new Set<string>();

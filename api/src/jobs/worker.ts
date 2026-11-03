@@ -3,7 +3,7 @@ import { db } from '../db/client.js';
 import {
   accounts, anamneses, coachMessages, consents, dataExports, invites, jobs, notificationSettings, nutritionEntries, nutritionGoals,
   painReports, personalRecords, plans, profileMembers, profiles, pushSubscriptions, scheduledPushes, sessionSets, sessionSwaps, sessions,
-  subscriptions, accountIdentities, planWorkouts, planExercises,
+  subscriptions, accountIdentities, planWorkouts, planExercises, bodyMeasurements,
 } from '../db/schema.js';
 import { generatePlan } from '../domain/planner.js';
 import { finishSession } from '../modules/sessions.js';
@@ -75,6 +75,7 @@ async function runExport(j: Job) {
     personal_records: await pick(db.select().from(personalRecords).where(inArray(personalRecords.profileId, ids))),
     coach_messages: any(await pick(db.select({ profileId: coachMessages.profileId, role: coachMessages.role, text: coachMessages.text, createdAt: coachMessages.createdAt }).from(coachMessages).where(inArray(coachMessages.profileId, ids)))),
     nutrition_entries: await pick(db.select().from(nutritionEntries).where(inArray(nutritionEntries.profileId, ids))),
+    body_measurements: await pick(db.select().from(bodyMeasurements).where(inArray(bodyMeasurements.profileId, ids))),
     nutrition_goals: await pick(db.select().from(nutritionGoals).where(inArray(nutritionGoals.profileId, ids))),
     notification_settings: await pick(db.select().from(notificationSettings).where(inArray(notificationSettings.profileId, ids))),
     push_subscriptions: (await db.select({ userAgent: pushSubscriptions.userAgent, createdAt: pushSubscriptions.createdAt }).from(pushSubscriptions).where(eq(pushSubscriptions.accountId, j.accountId))),

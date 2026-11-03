@@ -1,8 +1,8 @@
 // Dados de exemplo. Tudo aqui é substituído pela API quando houver backend.
 
 export const DEFAULT_PROFILES = [
-  { id: 'rodrigo', name: 'Rodrigo', sex: 'M', palette: 'lima', level: 'Intermediário', goal: 'Ganhar massa muscular', days: 4, minutes: 60, place: 'academia', streak: 5, owner: true },
-  { id: 'bruna', name: 'Bruna', sex: 'F', palette: 'orquidea', level: 'Iniciante', goal: 'Condicionamento geral', days: 3, minutes: 45, place: 'casa', streak: 2 },
+  { id: 'rodrigo', name: 'Rodrigo', sex: 'M', palette: 'lima', level: 'Intermediário', goal: 'Ganhar massa muscular', days: 4, weekdays: [1, 2, 4, 6], minutes: 60, place: 'academia', streak: 5, owner: true },
+  { id: 'bruna', name: 'Bruna', sex: 'F', palette: 'orquidea', level: 'Iniciante', goal: 'Condicionamento geral', days: 3, weekdays: [1, 3, 5], minutes: 45, place: 'casa', streak: 2 },
 ];
 
 const set = (kg, reps, n) => Array.from({ length: n }, () => ({ kg, reps, done: false }));
@@ -101,3 +101,12 @@ export const COACH_REPLIES = {
   'Quero mais difícil': () => 'Fechado. Subo 2,5 kg nas séries restantes e mantenho as repetições. Se a última ficar muito pesada, me avisa.',
   'Está fácil demais?': () => 'Se você termina com 3 ou mais repetições sobrando, sim. Nesse caso eu aumento a carga na próxima série.',
 };
+
+// Medidas corporais de exemplo (últimos 2 meses).
+export const MEASUREMENTS = [
+  { id: 'm5', date: '2026-11-02', weight_kg: 78.4, body_fat_pct: 17.2, waist_cm: 84.5, hip_cm: 98, chest_cm: 103, arm_cm: 36.5, thigh_cm: 58, calf_cm: 38, neck_cm: 39 },
+  { id: 'm4', date: '2026-10-19', weight_kg: 78.9, body_fat_pct: 17.8, waist_cm: 85.5, hip_cm: 98.5, arm_cm: 36 },
+  { id: 'm3', date: '2026-10-05', weight_kg: 79.6, body_fat_pct: 18.3, waist_cm: 86.5, hip_cm: 99, chest_cm: 102, arm_cm: 35.5, thigh_cm: 57.5 },
+  { id: 'm2', date: '2026-09-21', weight_kg: 80.1, waist_cm: 87.5, hip_cm: 99.5 },
+  { id: 'm1', date: '2026-09-07', weight_kg: 81.0, body_fat_pct: 19.4, waist_cm: 88.5, hip_cm: 100, chest_cm: 101.5, arm_cm: 35, thigh_cm: 57, calf_cm: 37.5, neck_cm: 39.5 },
+];

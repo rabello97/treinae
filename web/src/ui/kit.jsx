@@ -321,3 +321,31 @@ export function CountUp({ value, decimals = 0, duration = 0.9 }) {
   }, [value]);
   return <span ref={ref}>{(0).toFixed(decimals)}</span>;
 }
+
+// ---------- Dias da semana (seleção direta) ----------
+// value = dias no padrão JS (0 = domingo). A semana aparece começando na segunda.
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const WD_SHORT = { 0: 'D', 1: 'S', 2: 'T', 3: 'Q', 4: 'Q', 5: 'S', 6: 'S' };
+const WD_NAME = { 0: 'domingo', 1: 'segunda', 2: 'terça', 3: 'quarta', 4: 'quinta', 5: 'sexta', 6: 'sábado' };
+export const weekdayNames = (days) => WEEK_ORDER.filter((d) => days.includes(d)).map((d) => WD_NAME[d]);
+export function WeekdayPicker({ value, onChange, min = 1, max = 7, label = 'Dias de treino' }) {
+  const toggle = (d) => {
+    const on = value.includes(d);
+    if (on && value.length <= min) { haptics.warning(); return; }
+    if (!on && value.length >= max) { haptics.warning(); return; }
+    haptics.tap();
+    onChange(on ? value.filter((x) => x !== d) : [...value, d].sort((a, b) => WEEK_ORDER.indexOf(a) - WEEK_ORDER.indexOf(b)));
+  };
+  return (
+    <div className="wdp" role="group" aria-label={label}>
+      {WEEK_ORDER.map((d) => {
+        const on = value.includes(d);
+        return (
+          <Tap key={d} className={`wdp-day ${on ? 'on' : ''}`} onClick={() => toggle(d)} aria-pressed={on} aria-label={WD_NAME[d]}>
+            <motion.span className="wdp-dot" initial={false} animate={{ scale: on ? 1 : 0.92 }} transition={springOr(SPRING.snappy)}>{WD_SHORT[d]}</motion.span>
+          </Tap>
+        );
+      })}
+    </div>
+  );
+}

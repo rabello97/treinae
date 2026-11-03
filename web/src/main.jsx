@@ -17,6 +17,8 @@ const PUSHED = {
   history: ['progresso', [{ name: 'history' }]],
   session: ['progresso', [{ name: 'history' }, { name: 'session', params: { id: 's3' } }]],
   records: ['progresso', [{ name: 'records' }]],
+  measurements: ['progresso', [{ name: 'measurements' }]],
+  'measure-add': ['progresso', [{ name: 'measurements' }, { name: 'measure-add' }]],
   'meal-add': ['alimentacao', [{ name: 'meal-add', params: { slot: 'Jantar' } }]],
   'meal-week': ['alimentacao', [{ name: 'meal-week' }]],
 };

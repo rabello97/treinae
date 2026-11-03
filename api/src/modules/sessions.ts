@@ -7,7 +7,8 @@ import {
   exercises, painReports, personalRecords, planExercises, planWorkouts, plans, profiles, sessionSets, sessionSwaps, sessions,
 } from '../db/schema.js';
 import { authenticate, profileAccess } from '../plugins/auth.js';
-import { bestSet, est1rm, isBetter, nextTarget, nextLevel, volumeOf, type Level, type SessionPerf } from '../domain/rules.js';
+import { bestSet, est1rm, isBetter, nextTarget, nextLevel, volumeOf, variationMove, type Level, type SessionPerf } from '../domain/rules.js';
+import { eligibleExercises } from '../domain/planner.js';
 import { levelInfo, streakFor } from '../domain/stats.js';
 import { addDays, localDate } from '../lib/time.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
@@ -62,7 +63,7 @@ type FinishSummary = {
   session_id: string; volume_kg: number; duration_seconds: number; sets_done: number; sets_planned: number;
   records: { exercise_id: string; name: string; kg: number; reps: number; delta_kg: number | null; previous: string | null }[];
   streak_days: number; level_up: { from: string; to: string } | null;
-  next_targets: { exercise_id: string; name: string; from_kg: number | null; to_kg: number | null; reason: string }[];
+  next_targets: { exercise_id: string; name: string; from_kg: number | null; to_kg: number | null; reason: string; to_exercise_id?: string; to_name?: string }[];
 };
 
 // Fecha a sessão: volume, recordes, progressão de carga e nível. Idempotente.
@@ -76,6 +77,7 @@ export async function finishSession(sid: string, finishedAt: Date, feel?: string
   const planItems = s.planWorkoutId ? await db.select().from(planExercises).where(eq(planExercises.planWorkoutId, s.planWorkoutId)) : [];
 
   const alreadyDone = s.status === 'done';
+  let eligible: Awaited<ReturnType<typeof eligibleExercises>> | undefined;
   const records: FinishSummary['records'] = [];
   const nextTargets: FinishSummary['next_targets'] = [];
   let levelUp: FinishSummary['level_up'] = null;
@@ -121,6 +123,23 @@ export async function finishSession(sid: string, finishedAt: Date, feel?: string
         for (const rs of recentSessions) {
           const ss = rs.id === sid ? mine : await db.select({ kg: sessionSets.kg, reps: sessionSets.reps }).from(sessionSets).where(and(eq(sessionSets.sessionId, rs.id), eq(sessionSets.exerciseId, exId)));
           perfs.push({ sets: ss, feel: rs.id === sid ? (feel ?? s.feel) : rs.feel });
+        }
+        // calistenia: sobe ou desce a variação dentro da cadeia
+        if (ex.chain && ex.equipmentKind === 'peso_corporal') {
+          const move = variationMove(perfs, item.repMin, item.repMax);
+          if (move !== 'stay') {
+            eligible ??= await eligibleExercises(profile, localDate(new Date(), profile.tz));
+            const chain = eligible.filter((e) => e.chain === ex.chain).sort((a, b) => (a.step ?? 0) - (b.step ?? 0));
+            const here = ex.step ?? 0;
+            const to = move === 'up' ? chain.find((e) => (e.step ?? 0) > here) : [...chain].reverse().find((e) => (e.step ?? 0) < here);
+            if (to) {
+              await db.update(planExercises).set({ exerciseId: to.id, targetKg: null }).where(eq(planExercises.id, item.id));
+              nextTargets.push({ exercise_id: exId, name: ex.namePt, from_kg: null, to_kg: null, reason: move === 'up' ? 'proxima_variacao' : 'variacao_anterior', to_exercise_id: to.id, to_name: to.namePt });
+              continue;
+            }
+          }
+          nextTargets.push({ exercise_id: exId, name: ex.namePt, from_kg: null, to_kg: null, reason: 'manter' });
+          continue;
         }
         const current = item.targetKg ?? best.kg;
         const nt = nextTarget(current, perfs, item.repMin, item.repMax, ex.equipmentKind);

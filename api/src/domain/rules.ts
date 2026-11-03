@@ -120,6 +120,18 @@ export function nextTarget(current: number, recent: SessionPerf[], repMin: numbe
   return { kg: current, reason: 'manter' as const };
 }
 
+// Calistenia: evolui trocando a variação, não a carga.
+// Fechou o topo da faixa em 2 sessões seguidas (ou 1 com "fácil") → próxima; abaixo do mínimo 2× → anterior.
+export function variationMove(recent: SessionPerf[], repMin: number, repMax: number): 'up' | 'down' | 'stay' {
+  const hitTop = (p: SessionPerf) => p.sets.length > 0 && p.sets.every((s) => s.reps >= repMax);
+  const belowMin = (p: SessionPerf) => p.sets.length > 0 && p.sets.some((s) => s.reps < repMin);
+  const [last, prev] = recent;
+  if (!last || last.feel === 'pesado') return 'stay';
+  if (hitTop(last) && (last.feel === 'facil' || (prev && hitTop(prev)))) return 'up';
+  if (belowMin(last) && prev && belowMin(prev)) return 'down';
+  return 'stay';
+}
+
 // Carga inicial sem histórico: referência × nível × sexo × peso corporal. Conservadora de propósito.
 export function startingLoad(baseKg: number | null, opts: { level: string; sex?: string | null; weightKg?: number | null; equipmentKind: string; conservative?: boolean }) {
   if (!baseKg) return 0;
@@ -145,8 +157,10 @@ export function blockedRegions(limitations: string[], temp: { region: string; un
   return new Set([...limitations, ...temp.filter((t) => t.until >= today).map((t) => t.region)]);
 }
 
-export function availableAt(ex: ExLike, place: 'academia' | 'casa', homeEquipment: string[]) {
+export function availableAt(ex: ExLike, place: 'academia' | 'casa' | 'calistenia', homeEquipment: string[]) {
   if (place === 'academia') return true;
+  // calistenia: só peso do corpo, com a barra/paralelas/argolas que a pessoa tem acesso
+  if (place === 'calistenia') return ex.equipmentKind === 'peso_corporal' && (ex.requiresHome.length === 0 || ex.requiresHome.some((r) => homeEquipment.includes(r)));
   if (ex.place === 'academia') return false;
   return ex.requiresHome.length === 0 || ex.requiresHome.some((r) => homeEquipment.includes(r));
 }

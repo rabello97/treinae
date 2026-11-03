@@ -1,5 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import { DEFAULT_PROFILES, PLAN, DEFAULT_MEALS, FOODS, KCAL_GOAL } from './data/mock';
+import { DEFAULT_PROFILES, PLAN, DEFAULT_MEALS, FOODS, KCAL_GOAL, MEASUREMENTS } from './data/mock';
+import { enqueue } from './api/outbox';
+import { invalidate } from './api/remote';
 import { exById } from './data/exercises';
 import { applyTheme, paletteById } from './lib/palettes';
 import { load, save, clear } from './lib/storage';
@@ -55,6 +57,8 @@ function initialState() {
     workout: null,            // treino em andamento
     meals: LIVE ? EMPTY_MEALS : DEFAULT_MEALS,
     foods: {},                // alimentos vindos da API (além dos locais)
+    measurements: LIVE ? [] : MEASUREMENTS, // no modo real: só os registrados aqui que ainda não subiram
+    measurementsDeleted: [],
     kcalGoal: KCAL_GOAL,
     macroGoal: { p: 150, c: 260, g: 70 },
     premium: null,            // null | 'individual' | 'familia'
@@ -270,6 +274,20 @@ export function StoreProvider({ children }) {
           },
         };
       })(),
+
+      // --- medidas corporais ---
+      addMeasurement: (m) => {
+        const id = live.uuid(), profileId = pid();
+        up((p) => ({ measurements: [{ ...m, id, profileId }, ...p.measurements] }));
+        if (LIVE) {
+          const { ...body } = m; Object.keys(body).forEach((k) => body[k] == null && delete body[k]);
+          enqueue('PUT', `/profiles/${profileId}/measurements/${id}`, body).then(() => invalidate(`/profiles/${profileId}/measurements`)).catch(() => {});
+        }
+      },
+      removeMeasurement: (m) => {
+        up((p) => ({ measurements: p.measurements.filter((x) => x.id !== m.id), measurementsDeleted: [...p.measurementsDeleted, m.id] }));
+        if (LIVE) enqueue('DELETE', `/profiles/${pid()}/measurements/${m.id}`).then(() => invalidate(`/profiles/${pid()}/measurements`)).catch(() => {});
+      },
 
       // --- refeições ---
       addFood: (slot, food, qty, entryId = live.uuid(), foodData) => {

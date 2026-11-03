@@ -28,7 +28,8 @@ export async function seedExercises() {
   const rows = CURATED.map((c) => ({
     id: c.id, namePt: c.name, nameEn: c.en, muscle: c.muscle, secondary: c.sec, equipment: c.equip, equipmentKind: c.kind,
     requiresHome: c.home, place: c.place, level: c.level, pattern: c.pattern, stresses: c.stresses, timed: !!c.timed,
-    baseKg: c.base, cues: c.cues, mistakes: c.mistakes, aliases: c.aliases, curated: true, source: 'free-exercise-db', sourceId: c.source,
+    baseKg: c.base, cues: c.cues, mistakes: c.mistakes, aliases: c.aliases, curated: true, source: 'free-exercise-db', sourceId: c.source || null,
+    chain: c.chain ?? null, step: c.step ?? null,
     search: normalize([c.name, c.en, c.muscle, ...c.aliases].join(' ')),
   }));
   // Catálogo completo do free-exercise-db (nomes em inglês, fica fora da biblioteca padrão até ser traduzido)
@@ -43,7 +44,7 @@ export async function seedExercises() {
       equipment: e.equipment ?? 'peso corporal', equipmentKind: EQUIP_KIND[e.equipment ?? 'body only'] ?? 'maquina',
       requiresHome: [], place: e.equipment === 'body only' || !e.equipment ? 'ambos' : 'academia',
       level: e.level === 'beginner' ? 'Iniciante' : e.level === 'expert' ? 'Avançado' : 'Intermediário',
-      pattern: 'outro', stresses: [], timed: false, baseKg: null, cues: [], mistakes: [], aliases: [], curated: false,
+      pattern: 'outro', stresses: [], timed: false, baseKg: null, cues: [], mistakes: [], aliases: [], curated: false, chain: null, step: null,
       source: 'free-exercise-db', sourceId: e.id, search: normalize(`${e.name} ${muscle}`),
     });
   }
@@ -57,13 +58,13 @@ export async function seedExercises() {
           equipment: sql`excluded.equipment`, equipmentKind: sql`excluded.equipment_kind`, requiresHome: sql`excluded.requires_home`,
           place: sql`excluded.place`, level: sql`excluded.level`, pattern: sql`excluded.pattern`, stresses: sql`excluded.stresses`,
           timed: sql`excluded.timed`, baseKg: sql`excluded.base_kg`, cues: sql`excluded.cues`, mistakes: sql`excluded.mistakes`,
-          aliases: sql`excluded.aliases`, curated: sql`excluded.curated`, search: sql`excluded.search`, updatedAt: sql`now()`,
+          aliases: sql`excluded.aliases`, curated: sql`excluded.curated`, search: sql`excluded.search`, chain: sql`excluded.chain`, step: sql`excluded.step`, sourceId: sql`excluded.source_id`, updatedAt: sql`now()`,
         },
       });
     }
     await tx.delete(exerciseMedia);
     const media = rows.flatMap((r) => {
-      const imgs = byId.get(r.sourceId!)?.images ?? [];
+      const imgs = r.sourceId ? byId.get(r.sourceId)?.images ?? [] : [];
       return imgs.slice(0, 2).map((img, i) => ({ exerciseId: r.id, kind: i === 0 ? 'start' : 'end', url: `${MEDIA_BASE}/${img}`, license: LICENSE, attribution: ATTRIBUTION }));
     });
     for (let i = 0; i < media.length; i += 500) await tx.insert(exerciseMedia).values(media.slice(i, i + 500));

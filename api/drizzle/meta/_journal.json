@@ -8,6 +8,13 @@
       "when": 1793731145089,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1793736323000,
+      "tag": "0001_calistenia_medidas",
+      "breakpoints": true
     }
   ]
 }

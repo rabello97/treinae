@@ -3,7 +3,7 @@ import { useStore, workoutStats, mealTotals, QS, LIVE } from '../../store';
 import { useRemote } from '../../api/remote';
 import { Screen, Avatar, Btn, Tap, ExArt, Ring, Bar, OfflineBanner, Sk, Empty, Chip } from '../../ui/kit';
 import Icon from '../../ui/Icon';
-import { exById } from '../../data/exercises';
+import { exById, placeLabel } from '../../data/exercises';
 
 const WD = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -80,7 +80,7 @@ export default function Hoje() {
                 <Chip sm>~{today.minutes} min</Chip>
               </div>
               <h2 className="t-title" style={{ margin: '.5rem 0 .25rem' }}>{today.name}</h2>
-              <p className="t-sub" style={{ margin: 0 }}>{today.exercises.length} exercícios · {today.exercises.reduce((a, e) => a + e.sets.length, 0)} séries · {profile.place === 'casa' ? 'Em casa' : 'Academia'}</p>
+              <p className="t-sub" style={{ margin: 0 }}>{today.exercises.length} exercícios · {today.exercises.reduce((a, e) => a + e.sets.length, 0)} séries · {placeLabel(profile.place)}</p>
               <div className="ex-strip mt-m">
                 {today.exercises.slice(0, 6).map((e) => <ExArt key={e.ex} id={e.ex} size={44} radius={12} />)}
               </div>

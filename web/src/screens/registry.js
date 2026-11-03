@@ -3,6 +3,7 @@ import Hoje from './abas/Hoje';
 import Treinos, { Library, Exercise, EditWorkout, EditPlan } from './abas/Treinos';
 import Alimentacao, { MealAdd, MealWeek, FoodSheet } from './abas/Alimentacao';
 import Progresso, { History, Session, Records } from './abas/Progresso';
+import { Measurements, MeasureAdd } from './abas/Medidas';
 import Workout from './treino/Workout';
 import ExecCover from './treino/Exec';
 import FinishCover from './treino/Finish';
@@ -25,7 +26,7 @@ export const SCREENS = {
   // alimentação
   'meal-add': MealAdd, 'meal-week': MealWeek,
   // progresso
-  history: History, session: Session, records: Records,
+  history: History, session: Session, records: Records, measurements: Measurements, 'measure-add': MeasureAdd,
   // conta
   perfil: Perfil, family: Family, invite: Invite, 'edit-profile': EditProfile, 'add-profile': NewProfile,
   appearance: Appearance, notifications: Notifications, units: Units, 'install-app': InstallApp,

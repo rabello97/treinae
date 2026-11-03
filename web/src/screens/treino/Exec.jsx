@@ -5,7 +5,7 @@ import { useStore, workoutStats, exName } from '../../store';
 import { Cover } from '../../ui/Overlay';
 import { Btn, Tap, ExArt, Chip } from '../../ui/kit';
 import Icon from '../../ui/Icon';
-import { exById } from '../../data/exercises';
+import { exById, compactLast, fmtRest } from '../../data/exercises';
 import { project, rubberband, velocityTracker, SPRING, springOr, prefersReducedMotion } from '../../lib/physics';
 import { haptics } from '../../lib/haptics';
 import { setWantAwake } from '../../lib/pwa';
@@ -127,7 +127,7 @@ function ExecBody({ close, grab, onFinish }) {
             {item.sets.map((x, j) => (
               <div key={j} className={`set-row ${j === nextSet ? 'cur' : ''} ${x.done ? 'done' : ''}`}>
                 <span className="sn">{j + 1}</span>
-                <span className="t-cap tnum ell">{item.last}</span>
+                <span className="t-cap tnum ell">{compactLast(item.last)}</span>
                 <Tap className="val-btn" onClick={() => nav.openSheet('set-edit', { exIdx: cur, setIdx: j })} aria-label={`Carga da série ${j + 1}: ${fmtKg(x.kg)} kg. Editar`}>{fmtKg(x.kg)}</Tap>
                 <Tap className="val-btn" onClick={() => nav.openSheet('set-edit', { exIdx: cur, setIdx: j })} aria-label={`Repetições da série ${j + 1}: ${x.reps}. Editar`}>{x.reps}</Tap>
                 <Tap className={`done-btn ${x.done ? 'on' : ''}`} onClick={() => completeSet(j)} aria-label={x.done ? `Desmarcar série ${j + 1}` : `Marcar série ${j + 1} como feita`} aria-pressed={x.done}>
@@ -136,7 +136,7 @@ function ExecBody({ close, grab, onFinish }) {
               </div>
             ))}
           </div>
-          <p className="t-cap" style={{ margin: '.75rem .5rem 0' }}>Toque na carga ou nas repetições para ajustar. Descanso de {item.rest}s entre séries.</p>
+          <p className="t-cap" style={{ margin: '.75rem .5rem 0' }}>Toque na carga ou nas repetições para ajustar. Descanso de {fmtRest(item.rest)} entre séries.</p>
         </div>
         <div style={{ height: 'calc(var(--sab) + 9.5rem)' }} />
       </div>
@@ -210,7 +210,7 @@ function HeroCarousel() {
         {w.exercises.map((e, i) => (
           <div key={i} className="exec-slide" style={{ width: W }} aria-hidden={i !== w.cur}>
             <div style={{ position: 'relative', aspectRatio: '1.25', borderRadius: 24, overflow: 'hidden' }}>
-              <ExArt id={e.ex} size="fill" radius={24} tag="GIF" live={i === w.cur} />
+              <ExArt id={e.ex} size="fill" radius={24} live={i === w.cur} />
               <span className="chip sm" style={{ position: 'absolute', top: 10, right: 10, background: 'rgba(0,0,0,.4)', color: '#fff' }}>{i + 1} de {n}</span>
             </div>
           </div>

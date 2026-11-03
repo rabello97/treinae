@@ -819,3 +819,19 @@ textarea.input { height: 6rem; padding: .875rem 1rem; resize: none; line-height:
 .anat-info .pal-dot.off { background: var(--s3); }
 @media (prefers-reduced-motion: reduce) { .anat-m path { transition: none; } }
 .anat-m:focus, .anat-m:focus-visible { outline: none; }
+
+/* ---------- Seletor de dias da semana ---------- */
+.wdp { display: grid; grid-template-columns: repeat(7, 1fr); gap: .375rem; }
+.wdp-day { display: grid; place-items: center; padding: 0; background: none; border: 0; }
+.wdp-dot { width: 100%; aspect-ratio: 1; max-width: 2.75rem; border-radius: 999px; display: grid; place-items: center; font: 650 .9375rem var(--font-ui); background: var(--s2); color: var(--tx2); box-shadow: inset 0 0 0 1px var(--line); transition: background-color 220ms ease, color 220ms ease, box-shadow 220ms ease; }
+.wdp-day.on .wdp-dot { background: var(--acc); color: var(--acc-ink); box-shadow: 0 6px 18px -8px var(--acc-shadow); }
+
+/* ---------- Medidas ---------- */
+.measure-row { display: flex; align-items: center; gap: .75rem; padding: .75rem 1rem; min-height: 3.5rem; }
+.measure-row + .measure-row { border-top: 1px solid var(--line); }
+.measure-input { display: flex; align-items: center; gap: .375rem; flex: none; }
+.measure-input input { width: 5rem; height: 2.5rem; border-radius: .75rem; border: 0; background: var(--s2); color: var(--tx); text-align: right; padding: 0 .75rem; font: 600 1.0625rem var(--font-ui); font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px var(--line); }
+.measure-input input:focus { outline: none; box-shadow: inset 0 0 0 2px var(--acc); }
+.measure-input input::placeholder { color: var(--tx3, var(--tx2)); opacity: .6; font-weight: 500; }
+.measure-input .t-cap { width: 1.5rem; }
+.chips-bleed { margin-left: -1rem; margin-right: -1rem; padding: 0 1rem; }

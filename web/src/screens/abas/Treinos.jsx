@@ -6,7 +6,9 @@ import { useRemote } from '../../api/remote';
 import * as live from '../../api/live';
 import { Screen, Btn, Tap, ExArt, Chip, Seg, Stepper, Empty, Avatar, Row, NavIcon } from '../../ui/kit';
 import Icon from '../../ui/Icon';
-import { EXERCISES, MUSCLES, exById, substitutes } from '../../data/exercises';
+import { EXERCISES, MUSCLES, exById, substitutes, chainOf, placeLabel, goalShort } from '../../data/exercises';
+import { WeekdayPicker } from '../../ui/kit';
+import { daysSentence } from '../entrada/Configurar';
 import { LOAD_HISTORY } from '../../data/mock';
 import { haptics } from '../../lib/haptics';
 import { SPRING, springOr } from '../../lib/physics';
@@ -29,7 +31,7 @@ export default function Treinos() {
       right={<Avatar profile={profile} size={34} onClick={() => nav.openCover('conta')} />}>
       <div className="pad">
         <div className="chips" style={{ marginTop: '.25rem' }}>
-          <Chip tint>{profile.goal ? profile.goal.split(' ').slice(-1)[0].replace(/^./, (c) => c.toUpperCase()) : 'Hipertrofia'}</Chip><Chip>{profile.days}x por semana</Chip><Chip>{profile.minutes} min</Chip><Chip>{profile.place === 'casa' ? 'Em casa' : 'Academia'}</Chip>
+          <Chip tint>{goalShort(profile.goal)}</Chip><Chip>{profile.days}x por semana</Chip><Chip>{profile.minutes} min</Chip><Chip>{placeLabel(profile.place)}</Chip>
         </div>
       </div>
 
@@ -81,14 +83,14 @@ export function Library({ pickFor }) {
     const n = q.trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
     return EXERCISES.filter((e) =>
       (!muscle || e.muscle === muscle) &&
-      (place === 'todos' || e.place === place || e.place === 'ambos') &&
+      (place === 'todos' || (place === 'calistenia' ? e.bodyweight : e.place === place || e.place === 'ambos')) &&
       (!n || (e.name + ' ' + e.muscle + ' ' + e.equip).toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').includes(n)));
   }, [q, muscle, place]);
   return (
     <Screen large title={pickFor ? 'Adicionar exercício' : 'Biblioteca'} backLabel="Voltar">
       <div className="pad col gap-s">
         <label className="search"><Icon name="search" size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar exercício ou equipamento" aria-label="Buscar" />{q && <button onClick={() => setQ('')} aria-label="Limpar busca"><Icon name="x" size={16} /></button>}</label>
-        <Seg options={[{ value: 'todos', label: 'Todos' }, { value: 'casa', label: 'Em casa' }, { value: 'academia', label: 'Academia' }]} value={place} onChange={setPlace} label="Local" />
+        <Seg options={[{ value: 'todos', label: 'Todos' }, { value: 'casa', label: 'Casa' }, { value: 'academia', label: 'Academia' }, { value: 'calistenia', label: 'Calistenia' }]} value={place} onChange={setPlace} label="Local" />
       </div>
       <div className="chips mt-m" style={{ margin: '1rem 0 0' }}>
         <Chip on={!muscle} onClick={() => setMuscle(null)}>Todos</Chip>
@@ -127,9 +129,10 @@ export function Exercise({ id = 'supino-reto' }) {
   const best = LIVE ? (stats?.best_kg || null) : demo ? Math.max(...demo) : null;
   const delta = LIVE ? stats?.delta_8w_kg : demo ? demo.at(-1) - demo[0] : null;
   const subs = substitutes(id).slice(0, 3);
+  const chain = chainOf(id);
   return (
     <Screen title={ex.name} titleAlways={false} large={false}>
-      <div className="pad"><div style={{ aspectRatio: '1.3' }}><ExArt id={ex.id} size="fill" radius={24} tag="GIF" live /></div></div>
+      <div className="pad"><div style={{ aspectRatio: '1.3' }}><ExArt id={ex.id} size="fill" radius={24} live /></div></div>
       <div className="pad mt-m col gap-s">
         <h1 className="t-title" style={{ margin: 0 }}>{ex.name}</h1>
         <div className="row wrap gap-xs"><Chip sm tint>{ex.muscle}</Chip>{ex.sec.map((m) => <Chip sm key={m}>{m}</Chip>)}<Chip sm>{ex.level}</Chip></div>
@@ -142,6 +145,21 @@ export function Exercise({ id = 'supino-reto' }) {
             <span className="grow col" style={{ gap: 2 }}><span className="t-cap">Sua melhor marca</span><span className="num-md tnum">{best.toLocaleString('pt-BR')} kg</span></span>
             {delta != null && <span className="t-cap acc-t tnum" style={{ fontWeight: 650 }}>{delta >= 0 ? '+' : ''}{delta.toLocaleString('pt-BR')} kg em 8 sem.</span>}
           </div>
+        </div>
+      )}
+      {chain.length > 1 && (
+        <div className="section">
+          <div className="section-h"><span className="t-h2">Progressão</span><span className="t-cap">do mais fácil ao mais difícil</span></div>
+          <div className="list">
+            {chain.map((e, i) => (
+              <Tap key={e.id} className="list-row" onClick={() => e.id !== ex.id && nav.replace('exercise', { id: e.id })} aria-current={e.id === ex.id ? 'step' : undefined}>
+                <span className={`ri ${e.id === ex.id ? 'acc' : ''}`} style={{ font: '700 .875rem var(--font-ui)' }}>{i + 1}</span>
+                <span className="grow col" style={{ gap: 2 }}><span className="t-body" style={{ fontWeight: e.id === ex.id ? 650 : 500 }}>{e.name}</span><span className="t-cap">{e.level}{e.id === ex.id ? ' · você está vendo' : ''}</span></span>
+                {e.id !== ex.id && <Icon name="fwd" size={18} className="chev dim" />}
+              </Tap>
+            ))}
+          </div>
+          <p className="t-cap" style={{ margin: '.5rem .25rem 0' }}>Fechou as repetições em dois treinos seguidos? O personal passa você para o próximo nível.</p>
         </div>
       )}
       <div className="section">
@@ -234,22 +252,26 @@ function EditRow({ item, onDragEnd, onRemove }) {
 export function EditPlan() {
   const nav = useNav();
   const { act, profile, showToast } = useStore();
-  const [days, setDays] = useState(profile.days);
+  const [weekdays, setWeekdays] = useState(profile.weekdays?.length ? profile.weekdays : [1, 3, 5].slice(0, profile.days));
+  const days = weekdays.length;
   const [minutes, setMinutes] = useState(profile.minutes);
-  const [place, setPlace] = useState(profile.place === 'casa' ? 'casa' : 'academia');
-  const dirty = days !== profile.days || minutes !== profile.minutes || place !== profile.place;
+  const [place, setPlace] = useState(['casa', 'calistenia'].includes(profile.place) ? profile.place : 'academia');
+  const dirty = weekdays.join() !== (profile.weekdays || []).join() || minutes !== profile.minutes || place !== profile.place;
+  // trocar só os dias (mesma quantidade) não precisa gerar plano novo
+  const onlyDays = weekdays.length === profile.days && minutes === profile.minutes && place === profile.place;
   return (
     <Screen large title="Ajustar plano" footer={<Btn full disabled={!dirty} onClick={async () => {
       if (LIVE) {
-        try { act.upsertProfile(live.mapProfile(await live.patch(`/profiles/${profile.id}`, { days_per_week: days, minutes_per_session: minutes, place }))); }
+        try { act.upsertProfile(live.mapProfile(await live.patch(`/profiles/${profile.id}`, { days_per_week: days, training_weekdays: weekdays, minutes_per_session: minutes, place }))); }
         catch { showToast('Sem conexão. Tente de novo.', { icon: 'alert' }); return; }
-      } else act.updateProfile(profile.id, { days, minutes, place });
+      } else act.updateProfile(profile.id, { days, weekdays, minutes, place });
+      if (onlyDays) { nav.pop(); showToast('Dias de treino atualizados'); return; }
       nav.push('generating', { redo: true });
-    }}>Gerar plano ajustado</Btn>}>
+    }}>{onlyDays && dirty ? 'Salvar dias' : 'Gerar plano ajustado'}</Btn>}>
       <div className="section col gap-l" style={{ marginTop: '.5rem' }}>
-        <div className="field"><label>Dias por semana</label><Stepper value={days} min={2} max={6} onChange={setDays} format={(v) => `${v} dias`} label="Dias por semana" /></div>
+        <div className="field"><label>Dias de treino · {days}x por semana</label><WeekdayPicker value={weekdays} onChange={setWeekdays} min={2} max={6} /><span className="hint">Treinos: {daysSentence(weekdays)}.</span></div>
         <div className="field"><label>Tempo por treino</label><div className="chips wrap" style={{ padding: 0, margin: 0 }}>{[30, 45, 60, 75, 90].map((m) => <Chip key={m} on={minutes === m} onClick={() => setMinutes(m)}>{m} min</Chip>)}</div></div>
-        <div className="field"><label>Onde</label><Seg options={[{ value: 'academia', label: 'Academia' }, { value: 'casa', label: 'Em casa' }]} value={place} onChange={setPlace} label="Onde treina" /></div>
+        <div className="field"><label>Onde</label><Seg options={[{ value: 'academia', label: 'Academia' }, { value: 'casa', label: 'Em casa' }, { value: 'calistenia', label: 'Calistenia' }]} value={place} onChange={setPlace} label="Onde treina" /></div>
       </div>
       <div className="section">
         <div className="list">

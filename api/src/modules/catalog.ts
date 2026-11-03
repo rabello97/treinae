@@ -20,7 +20,7 @@ export function exerciseView(e: Ex, media: Media[] = []) {
   const m = media.filter((x) => x.exerciseId === e.id);
   return {
     id: e.id, name: e.namePt, name_en: e.nameEn, muscle: e.muscle, secondary: e.secondary, equipment: e.equipment,
-    equipment_kind: e.equipmentKind, place: e.place, level: e.level, pattern: e.pattern, timed: e.timed, curated: e.curated,
+    equipment_kind: e.equipmentKind, place: e.place, level: e.level, pattern: e.pattern, timed: e.timed, curated: e.curated, chain: e.chain, step: e.step,
     cues: e.cues, mistakes: e.mistakes,
     media: {
       start_url: m.find((x) => x.kind === 'start')?.url ?? null,
@@ -40,7 +40,7 @@ function cached(req: FastifyRequest, reply: FastifyReply, body: unknown) {
   return body;
 }
 
-export async function substitutesFor(orig: Ex, opts: { place: 'academia' | 'casa'; homeEquipment: string[]; blocked: Set<string>; currentKg?: number }) {
+export async function substitutesFor(orig: Ex, opts: { place: 'academia' | 'casa' | 'calistenia'; homeEquipment: string[]; blocked: Set<string>; currentKg?: number }) {
   const pool = await db.select().from(exercises).where(and(eq(exercises.curated, true), sql`${exercises.id} <> ${orig.id}`));
   return pool
     .filter((c) => !c.stresses.some((s) => opts.blocked.has(s)))
@@ -63,7 +63,7 @@ export async function catalogRoutes(app: FastifyInstance) {
     schema: {
       tags: ['catálogo'], security: [],
       querystring: z.object({
-        q: z.string().max(80).optional(), muscle: z.string().max(40).optional(), place: z.enum(['academia', 'casa']).optional(),
+        q: z.string().max(80).optional(), muscle: z.string().max(40).optional(), place: z.enum(['academia', 'casa', 'calistenia']).optional(),
         all: z.coerce.boolean().optional(), page: z.coerce.number().int().min(1).default(1), per_page: z.coerce.number().int().min(1).max(100).default(50),
       }),
     },
@@ -73,6 +73,7 @@ export async function catalogRoutes(app: FastifyInstance) {
     if (!all) where.push(eq(exercises.curated, true));
     if (muscle) where.push(eq(exercises.muscle, muscle));
     if (place === 'casa') where.push(sql`${exercises.place} <> 'academia'`);
+    if (place === 'calistenia') where.push(eq(exercises.equipmentKind, 'peso_corporal'));
     if (q) {
       // busca sem acento, por nome, apelido e nome em inglês ("supino", "bench")
       const terms = normalize(q).split(' ').filter(Boolean);
@@ -101,7 +102,7 @@ export async function catalogRoutes(app: FastifyInstance) {
     preHandler: authenticate,
     schema: {
       tags: ['catálogo'], params: z.object({ id: z.string().max(120) }),
-      querystring: z.object({ place: z.enum(['academia', 'casa']).default('academia'), profile_id: z.string().uuid().optional(), current_kg: z.coerce.number().min(0).max(1000).optional() }),
+      querystring: z.object({ place: z.enum(['academia', 'casa', 'calistenia']).default('academia'), profile_id: z.string().uuid().optional(), current_kg: z.coerce.number().min(0).max(1000).optional() }),
     },
   }, async (req) => {
     const [orig] = await db.select().from(exercises).where(eq(exercises.id, req.params.id));

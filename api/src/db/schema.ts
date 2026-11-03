@@ -135,6 +135,8 @@ export const exercises = pgTable('exercises', {
   stresses: text().array().notNull().default(sql`'{}'::text[]`), // regiões exigidas: ombro, joelho, lombar, punho, quadril
   timed: boolean().notNull().default(false), // reps = segundos (prancha)
   baseKg: real(), // carga de referência (intermediário, 78 kg)
+  chain: text(), // cadeia de progressão da calistenia (flexao, barra, pernas…)
+  step: integer(), // posição na cadeia: 0 = mais fácil
   cues: text().array().notNull().default(sql`'{}'::text[]`),
   mistakes: text().array().notNull().default(sql`'{}'::text[]`),
   search: text().notNull(),
@@ -436,6 +438,25 @@ export const jobs = pgTable('jobs', {
   createdAt: now(),
   updatedAt: now(),
 }, (t) => [index('jobs_status_idx').on(t.status, t.runAfter)]);
+
+// Medidas corporais (dado de saúde: exige consentimento, entra na exportação e na exclusão).
+export const bodyMeasurements = pgTable('body_measurements', {
+  id: uuid().primaryKey(), // gerado no aparelho
+  profileId: uuid().notNull().references(() => profiles.id, { onDelete: 'cascade' }),
+  date: date().notNull(),
+  weightKg: real(),
+  bodyFatPct: real(),
+  neckCm: real(),
+  chestCm: real(),
+  waistCm: real(),
+  hipCm: real(),
+  armCm: real(),
+  thighCm: real(),
+  calfCm: real(),
+  note: text(),
+  createdAt: now(),
+  updatedAt: now(),
+}, (t) => [index('body_measurements_profile_date_idx').on(t.profileId, t.date)]);
 
 export const legalDocuments = pgTable('legal_documents', {
   slug: text().notNull(), // termos | privacidade

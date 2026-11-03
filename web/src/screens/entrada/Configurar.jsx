@@ -4,13 +4,13 @@ import { useNav, useScreen } from '../../nav/nav';
 import { useStore, QS, LIVE } from '../../store';
 import * as live from '../../api/live';
 import { subscribePush } from '../../api/push';
-import { Screen, Btn, Tap, Avatar, Chip, Stepper, Seg, Bar, Empty, ExArt } from '../../ui/kit';
+import { Screen, Btn, Tap, Avatar, Chip, Stepper, Seg, Bar, Empty, ExArt, WeekdayPicker, weekdayNames } from '../../ui/kit';
 import PalettePicker from '../../ui/PalettePicker';
 import Icon from '../../ui/Icon';
 import { applyTheme, paletteById } from '../../lib/palettes';
 import { haptics } from '../../lib/haptics';
 import { SPRING, springOr } from '../../lib/physics';
-import { exById } from '../../data/exercises';
+import { exById, placeLabel, goalShort } from '../../data/exercises';
 import { isStandalone, platform, canPromptInstall, onInstallChange, promptInstall, askNotifications, notifPermission } from '../../lib/pwa';
 import { AppIcon } from './Inicio';
 
@@ -84,6 +84,10 @@ const EXP = [
   { v: 'Mais de 2 anos', s: 'Treino com mais volume e variação' },
 ];
 const EQUIP = ['Halteres', 'Elástico', 'Barra fixa', 'Banco', 'Kettlebell', 'Colchonete', 'Nada'];
+const CAL_EQUIP = ['Barra fixa', 'Paralelas', 'Argolas', 'Nada'];
+// dias sugeridos com descanso entre eles (0 = domingo)
+export const suggestWeekdays = (n) => ({ 1: [3], 2: [2, 5], 3: [1, 3, 5], 4: [1, 2, 4, 6], 5: [1, 2, 3, 5, 6], 6: [1, 2, 3, 4, 5, 6] }[Math.min(6, Math.max(1, n))]);
+export const daysSentence = (days) => { const n = weekdayNames(days); return n.length > 1 ? `${n.slice(0, -1).join(', ')} e ${n.at(-1)}` : n[0] || ''; };
 const LIMITS = ['Nenhuma', 'Ombro', 'Joelho', 'Lombar', 'Punho', 'Quadril', 'Outra'];
 const PARQ = [
   'Algum médico já disse que você tem problema no coração e só deve fazer atividade física com orientação?',
@@ -102,7 +106,7 @@ export function Anamnese({ step: initialStep = 0, redo, from }) {
   const [dir, setDir] = useState(1);
   const [a, setA] = useState({
     goal: redo ? profile.goal : null, exp: null, birth: '', sex: null, height: 175, weight: 78,
-    days: profile.days || 4, minutes: profile.minutes || 60, place: profile.place || null, equip: [],
+    weekdays: profile.weekdays?.length ? profile.weekdays : suggestWeekdays(profile.days || 3), minutes: profile.minutes || 60, place: profile.place || null, equip: [],
     limits: [], notes: '', parq: [null, null, null, null, null],
   });
   const set = (k, v) => setA((x) => ({ ...x, [k]: v }));
@@ -125,7 +129,7 @@ export function Anamnese({ step: initialStep = 0, redo, from }) {
   const [sending, setSending] = useState(false);
   const body = () => ({
     goal: live.GOAL_KEY[a.goal], experience: live.EXP_KEY[a.exp], sex: live.SEX_KEY[a.sex], birth_date: a.birth || undefined,
-    height_cm: a.height, weight_kg: a.weight, days_per_week: a.days, minutes_per_session: a.minutes, place: a.place || undefined,
+    height_cm: a.height, weight_kg: a.weight, days_per_week: a.weekdays.length, training_weekdays: a.weekdays, minutes_per_session: a.minutes, place: a.place || undefined,
     home_equipment: a.equip.map((e) => live.EQUIP_KEY[e]).filter(Boolean), limitations: a.limits.map((l) => live.LIMIT_KEY[l]).filter(Boolean),
     limitations_notes: a.notes || undefined, parq: a.parq.every((x) => x !== null) ? a.parq : undefined,
   });
@@ -152,14 +156,14 @@ export function Anamnese({ step: initialStep = 0, redo, from }) {
       return;
     }
     const level = ['Nunca treinei', 'Menos de 6 meses'].includes(a.exp) ? 'Iniciante' : a.exp === 'Mais de 2 anos' ? 'Avançado' : 'Intermediário';
-    act.updateProfile(profile.id, { goal: a.goal, days: a.days, minutes: a.minutes, place: a.place === 'ambos' ? 'academia' : a.place, level });
+    act.updateProfile(profile.id, { goal: a.goal, days: a.weekdays.length, weekdays: a.weekdays, minutes: a.minutes, place: a.place === 'ambos' ? 'academia' : a.place, level });
     if (redo || from) nav.push('generating', { redo: true, from });
     else goAfterAnamnese(nav, from);
   };
   const back = () => { if (step > 0) { setDir(-1); setStep(step - 1); } else nav.pop(); };
 
   const titles = ['Qual é o seu objetivo principal?', 'Quanto tempo você já treina?', 'Sobre você', 'Sua rotina', 'Onde você vai treinar?', 'Alguma dor ou limitação?', 'Prontidão para atividade física'];
-  const subs = ['O personal usa isso para definir volume, cargas e descanso.', 'Assim a gente acerta o nível desde o primeiro treino.', 'Para estimar cargas iniciais e gasto calórico. Fica só no seu perfil.', 'Escolha o que cabe de verdade na sua semana.', 'Os exercícios saem do que você tem à mão.', 'O personal evita exercícios que forçam essas regiões.', 'Questionário padrão (PAR-Q). Responda com sinceridade.'];
+  const subs = ['O personal usa isso para definir volume, cargas e descanso.', 'Assim a gente acerta o nível desde o primeiro treino.', 'Para estimar cargas iniciais e gasto calórico. Fica só no seu perfil.', 'Toque nos dias que cabem de verdade na sua semana.', 'Os exercícios saem do que você tem à mão.', 'O personal evita exercícios que forçam essas regiões.', 'Questionário padrão (PAR-Q). Responda com sinceridade.'];
 
   return (
     <Screen
@@ -199,13 +203,10 @@ export function Anamnese({ step: initialStep = 0, redo, from }) {
             )}
             {step === 3 && (
               <div className="col gap-l">
-                <div className="card">
-                  <div className="row between"><span className="t-h3">Dias por semana</span><span className="num-md tnum acc-t">{a.days}</span></div>
-                  <div className="row gap-xs mt-m">{['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map((d, k) => (
-                    <motion.span key={k} className="grow" style={{ height: 36, borderRadius: 10, display: 'grid', placeItems: 'center', font: '600 .8125rem var(--font-ui)' }}
-                      initial={false} animate={{ backgroundColor: k < a.days ? 'var(--acc)' : 'var(--s2)', color: k < a.days ? 'var(--acc-ink)' : 'var(--tx2)' }} transition={{ duration: 0.18 }}>{d}</motion.span>
-                  ))}</div>
-                  <div className="mt-m"><Stepper value={a.days} min={2} max={6} onChange={(v) => set('days', v)} format={(v) => `${v} dias`} label="Dias por semana" /></div>
+                <div className="card col gap-m">
+                  <div className="row between"><span className="t-h3">Em quais dias você treina?</span><span className="num-md tnum acc-t">{a.weekdays.length}x</span></div>
+                  <WeekdayPicker value={a.weekdays} onChange={(v) => set('weekdays', v)} min={2} max={6} />
+                  <p className="t-cap" style={{ margin: 0 }}>Treinos: {daysSentence(a.weekdays)}. Nos outros dias é descanso, e treinar fora do dia também conta.</p>
                 </div>
                 <div className="field"><label>Tempo por treino</label>
                   <div className="chips wrap" style={{ padding: 0, margin: 0 }}>{[30, 45, 60, 75, 90].map((m) => <Chip key={m} on={a.minutes === m} onClick={() => set('minutes', m)}>{m} min</Chip>)}</div>
@@ -215,8 +216,8 @@ export function Anamnese({ step: initialStep = 0, redo, from }) {
             {step === 4 && (
               <div className="col gap-l">
                 <div className="tile-grid">
-                  {[{ v: 'academia', l: 'Academia', s: 'Máquinas e pesos livres', i: 'gym' }, { v: 'casa', l: 'Em casa', s: 'Com o que você tiver', i: 'home' }, { v: 'ambos', l: 'Os dois', s: 'Alterno conforme o dia', i: 'swap' }].map((t) => (
-                    <Tap key={t.v} className={`tile ${a.place === t.v ? 'on' : ''}`} onClick={() => { haptics.tap(); set('place', t.v); }} aria-pressed={a.place === t.v} style={t.v === 'ambos' ? { gridColumn: 'span 2', minHeight: 'auto', flexDirection: 'row', alignItems: 'center' } : undefined}>
+                  {[{ v: 'academia', l: 'Academia', s: 'Máquinas e pesos livres', i: 'gym' }, { v: 'casa', l: 'Em casa', s: 'Com o que você tiver', i: 'home' }, { v: 'calistenia', l: 'Calistenia', s: 'Peso do corpo, barra e paralelas', i: 'dumbbell' }, { v: 'ambos', l: 'Os dois', s: 'Casa e academia', i: 'swap' }].map((t) => (
+                    <Tap key={t.v} className={`tile ${a.place === t.v ? 'on' : ''}`} onClick={() => { haptics.tap(); setA((x) => ({ ...x, place: t.v, equip: x.place === t.v ? x.equip : [] })); }} aria-pressed={a.place === t.v}>
                       <Icon name={t.i} size={26} className={a.place === t.v ? 'acc-t' : ''} />
                       <span className="col" style={{ gap: 2 }}><span className="t-h3">{t.l}</span><span className="t-cap">{t.s}</span></span>
                     </Tap>
@@ -224,8 +225,9 @@ export function Anamnese({ step: initialStep = 0, redo, from }) {
                 </div>
                 {a.place && a.place !== 'academia' && (
                   <motion.div className="field" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-                    <label>O que você tem em casa?</label>
-                    <div className="chips wrap" style={{ padding: 0, margin: 0 }}>{EQUIP.map((e) => <Chip key={e} on={a.equip.includes(e)} onClick={() => toggleIn('equip', e, 'Nada')}>{e}</Chip>)}</div>
+                    <label>{a.place === 'calistenia' ? 'Onde você treina tem…' : 'O que você tem em casa?'}</label>
+                    <div className="chips wrap" style={{ padding: 0, margin: 0 }}>{(a.place === 'calistenia' ? CAL_EQUIP : EQUIP).map((e) => <Chip key={e} on={a.equip.includes(e)} onClick={() => toggleIn('equip', e, 'Nada')}>{e}</Chip>)}</div>
+                    {a.place === 'calistenia' && <span className="hint">Sem barra, o plano usa remada invertida numa mesa firme. Praças com barras resolvem.</span>}
                   </motion.div>
                 )}
               </div>
@@ -494,9 +496,10 @@ export function PlanReady({ basic }) {
       <div className="pad col gap-s" style={{ paddingTop: '1rem' }}>
         <span className="t-over acc-t">{basic ? 'Plano básico' : 'Plano pronto'}</span>
         <h1 className="t-large" style={{ margin: 0 }}>{profile.days}x por semana, {profile.minutes} min</h1>
+        {profile.weekdays?.length > 0 && <p className="t-sub" style={{ margin: 0 }}>{daysSentence(profile.weekdays).replace(/^./, (c) => c.toUpperCase())}</p>}
         <div className="chips wrap mt-s" style={{ padding: 0, margin: 0 }}>
-          <Chip tint>{profile.goal?.split(' ').slice(0, 2).join(' ') || 'Hipertrofia'}</Chip>
-          <Chip>{profile.place === 'casa' ? 'Em casa' : 'Academia'}</Chip>
+          <Chip tint>{goalShort(profile.goal)}</Chip>
+          <Chip>{placeLabel(profile.place)}</Chip>
           <Chip>{s.plan.length} treinos</Chip>
         </div>
       </div>

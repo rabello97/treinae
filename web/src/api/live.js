@@ -7,13 +7,13 @@ export const GOAL_LABEL = { hipertrofia: 'Ganhar massa muscular', forca: 'Ficar 
 export const GOAL_KEY = Object.fromEntries(Object.entries(GOAL_LABEL).map(([k, v]) => [v, k]));
 export const EXP_KEY = { 'Nunca treinei': 'nunca', 'Menos de 6 meses': 'lt_6m', '6 meses a 2 anos': '6m_2a', 'Mais de 2 anos': 'gt_2a' };
 export const SEX_KEY = { Feminino: 'F', Masculino: 'M', 'Prefiro não dizer': 'nao_informado' };
-export const EQUIP_KEY = { Halteres: 'halteres', 'Elástico': 'elastico', 'Barra fixa': 'barra_fixa', Banco: 'banco', Kettlebell: 'kettlebell', Colchonete: 'colchonete' };
+export const EQUIP_KEY = { Halteres: 'halteres', 'Elástico': 'elastico', 'Barra fixa': 'barra_fixa', Banco: 'banco', Kettlebell: 'kettlebell', Colchonete: 'colchonete', Paralelas: 'paralelas', Argolas: 'argolas' };
 export const LIMIT_KEY = { Ombro: 'ombro', Joelho: 'joelho', Lombar: 'lombar', Punho: 'punho', Quadril: 'quadril', Outra: 'outra' };
 export const MEAL_KEY = { 'Café da manhã': 'cafe', 'Almoço': 'almoco', Lanche: 'lanche', Jantar: 'jantar' };
 export const MEAL_SLOT = Object.fromEntries(Object.entries(MEAL_KEY).map(([k, v]) => [v, k]));
 
 export const mapProfile = (p) => ({
-  id: p.id, name: p.name, sex: p.sex, palette: p.palette, level: p.level, levelProgress: p.level_progress,
+  id: p.id, name: p.name, sex: p.sex, heightCm: p.height_cm, palette: p.palette, level: p.level, levelProgress: p.level_progress,
   goal: GOAL_LABEL[p.goal] || null, goalKey: p.goal, days: p.days_per_week, weekdays: p.training_weekdays, minutes: p.minutes_per_session,
   place: p.place, homeEquipment: p.home_equipment, limitations: p.limitations, streak: p.streak_days, owner: p.is_owner, role: p.role,
   healthConsent: p.health_consent, onboarded: p.onboarded, hasPlan: p.has_plan, units: p.units, rest: p.default_rest_seconds,

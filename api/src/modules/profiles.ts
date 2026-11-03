@@ -14,7 +14,7 @@ import { ageFrom, localDate } from '../lib/time.js';
 import { badRequest, forbidden, notFound, paymentRequired, unprocessable } from '../lib/errors.js';
 
 export const PALETTES = ['lima', 'brasa', 'oceano', 'menta', 'orquidea', 'ametista', 'sol'] as const;
-const EQUIPMENT = ['halteres', 'elastico', 'barra_fixa', 'banco', 'kettlebell', 'colchonete'] as const;
+const EQUIPMENT = ['halteres', 'elastico', 'barra_fixa', 'banco', 'kettlebell', 'colchonete', 'paralelas', 'argolas'] as const;
 const REGIONS = ['ombro', 'joelho', 'lombar', 'punho', 'quadril', 'outra'] as const;
 
 const id = z.object({ id: z.string().uuid() });
@@ -68,7 +68,7 @@ const anamnesisBody = z.object({
   days_per_week: z.number().int().min(1).max(7).optional(),
   training_weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
   minutes_per_session: z.number().int().min(15).max(150).optional(),
-  place: z.enum(['academia', 'casa', 'ambos']).optional(),
+  place: z.enum(['academia', 'casa', 'ambos', 'calistenia']).optional(),
   home_equipment: z.array(z.enum(EQUIPMENT)).optional(),
   limitations: z.array(z.enum(REGIONS)).optional(),
   limitations_notes: z.string().max(500).optional(),
@@ -121,7 +121,7 @@ export async function profileRoutes(app: FastifyInstance) {
         days_per_week: z.number().int().min(1).max(7).optional(),
         training_weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
         minutes_per_session: z.number().int().min(15).max(150).optional(),
-        place: z.enum(['academia', 'casa', 'ambos']).optional(),
+        place: z.enum(['academia', 'casa', 'ambos', 'calistenia']).optional(),
         home_equipment: z.array(z.enum(EQUIPMENT)).optional(),
         goal: z.enum(['hipertrofia', 'forca', 'emagrecimento', 'condicionamento']).optional(),
         tz: z.string().max(60).optional(),

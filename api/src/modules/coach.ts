@@ -69,7 +69,7 @@ export async function coachRoutes(app: FastifyInstance) {
     } else {
       const [ex] = ctx.exercise_id ? await db.select().from(exercises).where(eq(exercises.id, ctx.exercise_id)) : [];
       const blocked = blockedRegions(p.limitations, p.tempLimitations, today);
-      const subs = ex ? await substitutesFor(ex, { place: p.place === 'casa' ? 'casa' : 'academia', homeEquipment: p.homeEquipment, blocked }) : [];
+      const subs = ex ? await substitutesFor(ex, { place: p.place === 'casa' || p.place === 'calistenia' ? p.place : 'academia', homeEquipment: p.homeEquipment, blocked }) : [];
       const last = ex ? await lastPerformance(p.id, [ex.id]) : new Map();
       const trained = await trainedDates(p, 14);
       const ws = weekStart(today);

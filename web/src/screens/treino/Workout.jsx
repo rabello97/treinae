@@ -2,7 +2,7 @@ import { useNav, useScreen } from '../../nav/nav';
 import { useStore } from '../../store';
 import { Screen, Btn, Tap, ExArt, Chip } from '../../ui/kit';
 import Icon from '../../ui/Icon';
-import { exById } from '../../data/exercises';
+import { exById, placeLabel, fmtRest, compactLast } from '../../data/exercises';
 
 // Visão geral de um treino antes de começar.
 export default function Workout({ id = 'A' }) {
@@ -27,7 +27,7 @@ export default function Workout({ id = 'A' }) {
           <Chip tint>{w.focus}</Chip>
           <Chip>{series} séries</Chip>
           <Chip>~{w.minutes} min</Chip>
-          <Chip>{profile.place === 'casa' ? 'Em casa' : 'Academia'}</Chip>
+          <Chip>{placeLabel(profile.place)}</Chip>
         </div>
       </div>
 
@@ -41,7 +41,7 @@ export default function Workout({ id = 'A' }) {
                 <span className="grow col" style={{ gap: 3 }}>
                   <span className="t-h3">{ex.name}</span>
                   <span className="t-cap tnum">{e.target} · {ex.muscle}</span>
-                  <span className="t-cap dim tnum">Última: {e.last} · descanso {e.rest}s</span>
+                  <span className="t-cap dim tnum ell">{e.last && e.last !== '—' ? `Última ${compactLast(e.last)} · ` : ''}pausa {fmtRest(e.rest)}</span>
                 </span>
                 <Icon name="fwd" size={18} className="chev" />
               </Tap>

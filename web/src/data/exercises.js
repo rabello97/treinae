@@ -68,16 +68,76 @@ export const EXERCISES = [
     cues: ['Glúteo contraído, quadril alinhado'], mistakes: ['Quadril caído'] },
   { id: 'abdominal-infra', name: 'Abdominal infra', muscle: 'Core', sec: [], equip: 'Peso corporal', place: 'ambos', level: 'Iniciante', fig: 'crunch',
     cues: ['Lombar colada no chão'], mistakes: ['Puxar com o pescoço'] },
+  // Calistenia (peso do corpo, em cadeias de progressão: chain/step, 0 = mais fácil)
+  { id: "flexao-declinada", name: "Flexão declinada", muscle: "Peito", sec: ["Ombro anterior", "Tríceps"], equip: "Peso corporal + apoio para os pés", place: 'ambos', level: "Intermediário", fig: "pushup", calis: true, chain: "flexao", step: 2,
+    cues: ["Pés num banco ou degrau, mãos no chão", "Corpo em linha reta, sem deixar o quadril cair", "Desça até o peito quase tocar o chão"], mistakes: ["Quadril alto demais", "Cotovelos abertos a 90°"] },
+  { id: "flexao-pike", name: "Flexão pike", muscle: "Ombros", sec: ["Tríceps"], equip: "Peso corporal", place: 'ambos', level: "Intermediário", fig: "pushup", calis: true, chain: "parada", step: 0,
+    cues: ["Quadril bem alto, corpo em V invertido", "Desça a cabeça entre as mãos", "Cotovelos para trás, não para os lados"], mistakes: ["Quadril baixo (vira flexão comum)", "Descer pouco"] },
+  { id: "flexao-parada-mao", name: "Flexão em parada de mão", muscle: "Ombros", sec: ["Tríceps", "Core"], equip: "Peso corporal + parede", place: 'ambos', level: "Avançado", fig: "press", calis: true, chain: "parada", step: 1,
+    cues: ["Parada de mão de frente para a parede", "Desça controlando até a cabeça quase tocar o chão", "Abdômen firme para não arquear"], mistakes: ["Arquear a lombar", "Descer sem controle"] },
+  { id: "mergulho-paralelas", name: "Mergulho nas paralelas", muscle: "Tríceps", sec: ["Peito", "Ombro anterior"], equip: "Barras paralelas", place: 'ambos', level: "Intermediário", fig: "dip", calis: true, chain: "mergulho", step: 1,
+    cues: ["Ombros para baixo, longe das orelhas", "Desça até o cotovelo a 90°", "Suba até estender os braços"], mistakes: ["Descer fundo demais e forçar o ombro", "Balançar as pernas"] },
+  { id: "mergulho-argolas", name: "Mergulho nas argolas", muscle: "Tríceps", sec: ["Peito", "Core"], equip: "Argolas", place: 'ambos', level: "Avançado", fig: "dip", calis: true, chain: "mergulho", step: 2,
+    cues: ["Argolas junto ao corpo o tempo todo", "Gire as argolas para fora no topo", "Desça devagar"], mistakes: ["Deixar as argolas abrirem", "Perder o controle no fundo"] },
+  { id: "barra-escapular", name: "Barra escapular", muscle: "Costas", sec: [], equip: "Barra fixa", place: 'ambos', level: "Iniciante", fig: "cable", calis: true, chain: "barra", step: 0,
+    cues: ["Pendurado com braços esticados", "Puxe só as escápulas para baixo e para trás", "Segure 1 segundo e solte devagar"], mistakes: ["Dobrar os cotovelos", "Fazer rápido demais"] },
+  { id: "barra-supinada", name: "Barra fixa supinada", muscle: "Costas", sec: ["Bíceps"], equip: "Barra fixa", place: 'ambos', level: "Intermediário", fig: "cable", calis: true, chain: "barra", step: 1,
+    cues: ["Palmas viradas para você, mãos na largura dos ombros", "Puxe até o queixo passar a barra", "Desça até esticar os braços"], mistakes: ["Meia repetição", "Balançar o corpo"] },
+  { id: "barra-fixa", name: "Barra fixa pronada", muscle: "Costas", sec: ["Bíceps"], equip: "Barra fixa", place: 'ambos', level: "Intermediário", fig: "cable", calis: true, chain: "barra", step: 2,
+    cues: ["Palmas para frente, um pouco além dos ombros", "Comece puxando as escápulas", "Peito em direção à barra"], mistakes: ["Kipping sem controle", "Não estender no fundo"] },
+  { id: "barra-aberta", name: "Barra fixa aberta", muscle: "Costas", sec: ["Bíceps"], equip: "Barra fixa", place: 'ambos', level: "Avançado", fig: "cable", calis: true, chain: "barra", step: 3,
+    cues: ["Pegada bem aberta", "Cotovelos para baixo e para fora", "Suba até o queixo passar a barra"], mistakes: ["Encolher os ombros", "Amplitude curta"] },
+  { id: "muscle-up", name: "Muscle-up", muscle: "Costas", sec: ["Tríceps", "Peito"], equip: "Barra fixa ou argolas", place: 'ambos', level: "Avançado", fig: "cable", calis: true, chain: "barra", step: 4,
+    cues: ["Puxada explosiva até o peito", "Passe os punhos por cima da barra", "Termine com um mergulho"], mistakes: ["Puxar devagar", "Abrir os cotovelos na transição"] },
+  { id: "remada-invertida", name: "Remada invertida", muscle: "Costas", sec: ["Bíceps"], equip: "Barra baixa ou mesa firme", place: 'ambos', level: "Iniciante", fig: "row", calis: true, chain: "remada", step: 0,
+    cues: ["Corpo reto, calcanhares no chão", "Puxe o peito até a barra", "Quanto mais deitado, mais difícil"], mistakes: ["Quadril caindo", "Puxar com o pescoço"] },
+  { id: "agachamento-livre", name: "Agachamento livre (peso do corpo)", muscle: "Pernas", sec: ["Glúteos"], equip: "Peso corporal", place: 'ambos', level: "Iniciante", fig: "squat", calis: true, chain: "pernas", step: 0,
+    cues: ["Pés na largura dos ombros", "Braços à frente para equilibrar", "Desça até a coxa paralela ao chão"], mistakes: ["Calcanhar saindo do chão", "Joelhos para dentro"] },
+  { id: "agachamento-bulgaro", name: "Agachamento búlgaro", muscle: "Pernas", sec: ["Glúteos"], equip: "Banco ou cadeira", place: 'ambos', level: "Intermediário", fig: "lunge", calis: true, chain: "pernas", step: 2,
+    cues: ["Peito do pé de trás apoiado no banco", "Desça o joelho de trás em direção ao chão", "Tronco levemente inclinado à frente"], mistakes: ["Pé da frente perto demais do banco", "Joelho da frente para dentro"] },
+  { id: "pistol", name: "Agachamento pistol", muscle: "Pernas", sec: ["Glúteos", "Core"], equip: "Peso corporal", place: 'ambos', level: "Avançado", fig: "squat", calis: true, chain: "pernas", step: 3,
+    cues: ["Uma perna esticada à frente", "Desça devagar até o fundo", "Use uma porta ou poste no começo"], mistakes: ["Calcanhar subindo", "Cair no fundo sem controle"] },
+  { id: "agachamento-salto", name: "Agachamento com salto", muscle: "Pernas", sec: ["Glúteos"], equip: "Peso corporal", place: 'ambos', level: "Intermediário", fig: "squat", calis: true, chain: null, step: null,
+    cues: ["Agache e salte com força", "Aterrisse macio, já descendo para o próximo"], mistakes: ["Aterrissar com joelhos travados"] },
+  { id: "ponte-gluteo", name: "Ponte de glúteo", muscle: "Glúteos", sec: ["Posterior"], equip: "Peso corporal", place: 'ambos', level: "Iniciante", fig: "hip", calis: true, chain: "ponte", step: 0,
+    cues: ["Deitado, pés perto do glúteo", "Suba o quadril apertando o glúteo", "Segure 1 segundo no topo"], mistakes: ["Empurrar com a lombar"] },
+  { id: "ponte-unilateral", name: "Ponte de glúteo unilateral", muscle: "Glúteos", sec: ["Posterior"], equip: "Peso corporal", place: 'ambos', level: "Intermediário", fig: "hip", calis: true, chain: "ponte", step: 1,
+    cues: ["Uma perna estendida no ar", "Quadril nivelado, sem girar"], mistakes: ["Quadril torto"] },
+  { id: "elevacao-pernas-solo", name: "Elevação de pernas deitado", muscle: "Core", sec: [], equip: "Peso corporal", place: 'ambos', level: "Iniciante", fig: "crunch", calis: true, chain: "core", step: 1,
+    cues: ["Lombar colada no chão", "Suba as pernas esticadas até 90°", "Desça devagar sem encostar"], mistakes: ["Lombar descolando", "Usar embalo"] },
+  { id: "elevacao-pernas-barra", name: "Elevação de pernas na barra", muscle: "Core", sec: [], equip: "Barra fixa", place: 'ambos', level: "Intermediário", fig: "crunch", calis: true, chain: "core", step: 2,
+    cues: ["Pendurado, ombros ativos", "Suba os joelhos ou as pernas sem balançar", "Desça controlando"], mistakes: ["Balançar o corpo"] },
+  { id: "l-sit", name: "L-sit", muscle: "Core", sec: ["Tríceps"], equip: "Paralelas ou chão", place: 'ambos', level: "Avançado", fig: "plank", calis: true, timed: true, chain: "core", step: 3,
+    cues: ["Braços estendidos, ombros para baixo", "Pernas esticadas e paralelas ao chão", "Comece com joelhos dobrados"], mistakes: ["Ombros encolhidos", "Pernas caindo"] },
+  { id: "dead-bug", name: "Dead bug", muscle: "Core", sec: [], equip: "Peso corporal", place: 'ambos', level: "Iniciante", fig: "crunch", calis: true, chain: null, step: null,
+    cues: ["Lombar colada no chão", "Estenda braço e perna opostos devagar"], mistakes: ["Lombar arqueando"] },
+  { id: "escalador", name: "Escalador", muscle: "Core", sec: ["Ombros", "Pernas"], equip: "Peso corporal", place: 'ambos', level: "Iniciante", fig: "plank", calis: true, chain: null, step: null,
+    cues: ["Posição de prancha alta", "Leve os joelhos ao peito alternando"], mistakes: ["Quadril alto"] },
+  { id: "superman", name: "Superman", muscle: "Lombar", sec: ["Glúteos"], equip: "Peso corporal", place: 'ambos', level: "Iniciante", fig: "plank", calis: true, chain: null, step: null,
+    cues: ["Deitado de bruços", "Suba braços e pernas juntos e segure 2 segundos"], mistakes: ["Jogar a cabeça para trás"] },
 ];
 
+// exercícios do catálogo base que também fazem parte das cadeias
+const CHAIN_OF = { 'flexao-inclinada': ['flexao', 0], flexao: ['flexao', 1], 'flexao-diamante': ['flexao', 3], 'mergulho-banco': ['mergulho', 0], afundo: ['pernas', 1], prancha: ['core', 0] };
+for (const e of EXERCISES) if (CHAIN_OF[e.id]) [e.chain, e.step] = CHAIN_OF[e.id];
+EXERCISES.forEach((e) => { if (e.equip.startsWith('Peso corporal') || e.calis) e.bodyweight = true; });
+
+export const chainOf = (id) => {
+  const ex = EXERCISES.find((e) => e.id === id);
+  if (!ex?.chain) return [];
+  return EXERCISES.filter((e) => e.chain === ex.chain).sort((a, b) => a.step - b.step);
+};
+
 export const exById = (id) => EXERCISES.find((e) => e.id === id);
-export const MUSCLES = ['Peito', 'Costas', 'Pernas', 'Glúteos', 'Posterior', 'Ombros', 'Bíceps', 'Tríceps', 'Core'];
+export const MUSCLES = ['Peito', 'Costas', 'Pernas', 'Glúteos', 'Posterior', 'Ombros', 'Bíceps', 'Tríceps', 'Core', 'Lombar'];
+
+export const placeLabel = (p) => ({ casa: 'Em casa', calistenia: 'Calistenia', ambos: 'Casa e academia' }[p] || 'Academia');
 
 // Substitutos ordenados por similaridade: mesmo músculo primeiro, depois mesmo padrão.
 export function substitutes(id, place) {
   const ex = exById(id);
   return EXERCISES.filter((e) => e.id !== id && (e.muscle === ex.muscle || e.sec.includes(ex.muscle)))
-    .filter((e) => !place || place === 'academia' || e.place !== 'academia')
+    .filter((e) => !place || place === 'academia' || (place === 'calistenia' ? e.bodyweight : e.place !== 'academia'))
     .map((e) => {
       let score = e.muscle === ex.muscle ? 70 : 45;
       if (e.fig === ex.fig) score += 22;
@@ -87,3 +147,10 @@ export function substitutes(id, place) {
     .sort((a, b) => b.score - a.score)
     .slice(0, 6);
 }
+
+// Textos curtos para chips e tabelas
+const SMALL = new Set(['com', 'na', 'no', 'de', 'do', 'da', 'em', 'a', 'o']);
+export const shortName = (name) => name.replace(/\(.*?\)/g, '').split(' ').filter((w) => w && !SMALL.has(w.toLowerCase())).slice(0, 2).join(' ');
+export const compactLast = (last) => (!last || last === '—' ? '—' : last.replace(/ kg × /, '×').replace(/ reps$/, ''));
+export const fmtRest = (sec) => (sec < 60 ? `${sec} s` : sec % 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : `${sec / 60} min`);
+export const goalShort = (goal) => ({ 'Ganhar massa muscular': 'Hipertrofia', 'Ficar mais forte': 'Força', 'Perder gordura': 'Emagrecimento', 'Condicionamento geral': 'Condicionamento' }[goal] || goal || 'Hipertrofia');

@@ -1,3 +1,5 @@
+import { CALISTENIA, CHAINS_EXISTING } from './calistenia.js';
+
 // Catálogo curado (PT-BR). Os ids são os mesmos usados no front.
 // pattern: padrão de movimento · kind: tipo de equipamento · home: itens de casa que permitem fazer (qualquer um)
 // stresses: regiões exigidas (bloqueadas por limitação) · base: carga de referência (intermediário, 78 kg, por mão no halter)
@@ -5,9 +7,10 @@ export type CuratedExercise = {
   id: string; name: string; en: string; muscle: string; sec: string[]; equip: string; kind: string; home: string[];
   place: 'academia' | 'casa' | 'ambos'; level: string; pattern: string; stresses: string[]; base: number | null;
   timed?: boolean; aliases: string[]; source: string; cues: string[]; mistakes: string[];
+  chain?: string | null; step?: number | null;
 };
 
-export const CURATED: CuratedExercise[] = [
+const BASE: CuratedExercise[] = [
   // Peito
   { id: 'supino-reto', name: 'Supino reto com barra', en: 'Barbell bench press', muscle: 'Peito', sec: ['Tríceps', 'Ombro anterior'], equip: 'Barra + banco reto', kind: 'barra', home: [], place: 'academia', level: 'Intermediário', pattern: 'empurrar_horizontal', stresses: ['ombro', 'punho'], base: 60, aliases: ['bench press', 'supino'], source: 'Barbell_Bench_Press_-_Medium_Grip',
     cues: ['Escápulas juntas e para baixo durante todo o movimento', 'Desça a barra até a linha do mamilo', 'Pés firmes no chão, glúteo no banco', 'Empurre a barra levemente para trás ao subir'],
@@ -76,6 +79,9 @@ export const CURATED: CuratedExercise[] = [
   { id: 'abdominal-infra', name: 'Abdominal infra', en: 'Reverse crunch', muscle: 'Core', sec: [], equip: 'Peso corporal', kind: 'peso_corporal', home: [], place: 'ambos', level: 'Iniciante', pattern: 'flexao_tronco', stresses: ['lombar'], base: null, aliases: ['reverse crunch', 'abdominal'], source: 'Reverse_Crunch',
     cues: ['Lombar colada no chão'], mistakes: ['Puxar com o pescoço'] },
 ];
+
+// Catálogo curado completo: base + calistenia, com as cadeias de progressão aplicadas.
+export const CURATED: CuratedExercise[] = [...BASE, ...CALISTENIA].map((e) => (CHAINS_EXISTING[e.id] ? { ...e, chain: CHAINS_EXISTING[e.id][0], step: CHAINS_EXISTING[e.id][1] } : e));
 
 // Tradução dos músculos do free-exercise-db (para o catálogo completo importado).
 export const MUSCLE_PT: Record<string, string> = {

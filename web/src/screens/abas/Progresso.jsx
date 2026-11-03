@@ -6,9 +6,10 @@ import { useRemote } from '../../api/remote';
 import { Screen, Tap, Chip, Seg, Avatar, Row, Empty, Btn, Sk } from '../../ui/kit';
 import Icon from '../../ui/Icon';
 import { LOAD_HISTORY, RECORDS, HISTORY_DAYS, SESSIONS, PLAN } from '../../data/mock';
-import { exById } from '../../data/exercises';
+import { exById, shortName } from '../../data/exercises';
 import { SPRING, springOr } from '../../lib/physics';
 import AnatomyMap from '../../ui/BodyMap';
+import { MeasuresCard } from './Medidas';
 import { haptics } from '../../lib/haptics';
 
 const DEMO_MUSCLES = { peito: 'hi', triceps: 'hi', ombros: 'mid', biceps: 'mid', core: 'mid' };
@@ -46,8 +47,8 @@ export default function Progresso() {
           <div className="section">
             <div className="card">
               <div className="t-over">Carga por exercício</div>
-              <div className="chips mt-s" style={{ marginLeft: '-1rem', marginRight: '-1rem', padding: '0 1rem' }}>
-                {chips.map((id) => <Chip key={id} on={ex === id} onClick={() => setEx(id)}>{exById(id).name.split(' ').slice(0, 2).join(' ')}</Chip>)}
+              <div className="chips chips-bleed" style={{ marginTop: '.75rem' }}>
+                {chips.map((id) => <Chip key={id} on={ex === id} onClick={() => setEx(id)}>{shortName(exById(id).name)}</Chip>)}
               </div>
               {h.length >= 2 ? (
                 <>
@@ -58,9 +59,11 @@ export default function Progresso() {
                   <span className="t-cap">Melhor carga nas últimas 8 semanas</span>
                   <LineChart key={ex} data={h} />
                 </>
-              ) : <p className="t-sub" style={{ margin: '.75rem 0 0' }}>{h.length === 1 ? `Melhor carga: ${h[0].toLocaleString('pt-BR')} kg. Com mais uma semana de treino o gráfico aparece.` : 'Treine com carga para ver a evolução aqui.'}</p>}
+              ) : <p className="t-sub" style={{ margin: '1rem 0 .25rem', lineHeight: 1.45 }}>{h.length === 1 ? `Melhor carga: ${h[0].toLocaleString('pt-BR')} kg. Com mais uma semana de treino o gráfico aparece.` : 'Treine com carga para ver a evolução aqui.'}</p>}
             </div>
           </div>
+
+          <div className="section"><MeasuresCard /></div>
 
           <div className="section">
             <div className="card">
