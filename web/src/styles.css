@@ -799,3 +799,23 @@ textarea.input { height: 6rem; padding: .875rem 1rem; resize: none; line-height:
 :root[data-mode='dark'] .ex-photo::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); border-radius: inherit; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .ex-photo.live .f1 { animation: none; opacity: 0; } }
 :root[data-reduce-motion='true'] .ex-photo.live .f1 { animation: none; opacity: 0; }
+
+/* ---------- Mapa muscular anatômico ---------- */
+.anat { display: flex; flex-direction: column; gap: .75rem; margin-top: .75rem; }
+.anat-figs { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem; }
+.anat-fig { margin: 0; display: flex; flex-direction: column; align-items: center; gap: .25rem; }
+.anat-fig svg { width: 100%; max-width: 150px; height: auto; aspect-ratio: 1 / 2; overflow: visible; }
+.anat-outline { fill: none; stroke: var(--line); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.anat-skin { fill: var(--s2); }
+.anat-m { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.anat-m path { fill: var(--s3); transition: fill 360ms var(--ease, ease), filter 360ms ease, opacity 200ms ease; }
+.anat-m.mid path { fill: var(--acc-line); }
+.anat-m.hi path { fill: var(--acc); filter: drop-shadow(0 0 10px var(--acc-glow)); }
+.anat-m.sel path { stroke: var(--tx); stroke-width: 6; paint-order: stroke; }
+.anat-m:active path { opacity: .8; }
+.anat-info { min-height: 2.75rem; display: flex; align-items: center; justify-content: center; gap: .5rem; flex-wrap: wrap; text-align: center; padding: 0 .5rem; }
+.anat-info .pal-dot.hi { background: var(--acc); }
+.anat-info .pal-dot.mid { background: var(--acc-line); }
+.anat-info .pal-dot.off { background: var(--s3); }
+@media (prefers-reduced-motion: reduce) { .anat-m path { transition: none; } }
+.anat-m:focus, .anat-m:focus-visible { outline: none; }

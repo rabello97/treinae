@@ -1,8 +1,8 @@
 // Dados de exemplo. Tudo aqui é substituído pela API quando houver backend.
 
 export const DEFAULT_PROFILES = [
-  { id: 'rodrigo', name: 'Rodrigo', palette: 'lima', level: 'Intermediário', goal: 'Ganhar massa muscular', days: 4, minutes: 60, place: 'academia', streak: 5, owner: true },
-  { id: 'bruna', name: 'Bruna', palette: 'orquidea', level: 'Iniciante', goal: 'Condicionamento geral', days: 3, minutes: 45, place: 'casa', streak: 2 },
+  { id: 'rodrigo', name: 'Rodrigo', sex: 'M', palette: 'lima', level: 'Intermediário', goal: 'Ganhar massa muscular', days: 4, minutes: 60, place: 'academia', streak: 5, owner: true },
+  { id: 'bruna', name: 'Bruna', sex: 'F', palette: 'orquidea', level: 'Iniciante', goal: 'Condicionamento geral', days: 3, minutes: 45, place: 'casa', streak: 2 },
 ];
 
 const set = (kg, reps, n) => Array.from({ length: n }, () => ({ kg, reps, done: false }));

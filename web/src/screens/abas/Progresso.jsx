@@ -8,7 +8,11 @@ import Icon from '../../ui/Icon';
 import { LOAD_HISTORY, RECORDS, HISTORY_DAYS, SESSIONS, PLAN } from '../../data/mock';
 import { exById } from '../../data/exercises';
 import { SPRING, springOr } from '../../lib/physics';
+import AnatomyMap from '../../ui/BodyMap';
 import { haptics } from '../../lib/haptics';
+
+const DEMO_MUSCLES = { peito: 'hi', triceps: 'hi', ombros: 'mid', biceps: 'mid', core: 'mid' };
+const DEMO_SETS = { peito: 7.5, triceps: 6, ombros: 3, biceps: 1.5, core: 2 };
 
 // ---------------- Aba Progresso ----------------
 export default function Progresso() {
@@ -19,7 +23,6 @@ export default function Progresso() {
   const chips = LIVE ? (sum?.chart_exercises || []).map((c) => c.exercise_id).filter(exById) : Object.keys(LOAD_HISTORY);
   const [exSel, setEx] = useState(null);
   const ex = exSel && chips.includes(exSel) ? exSel : chips[0] || 'supino-reto';
-  const [side, setSide] = useState('frente');
   const loads = useRemote(base && chips.length ? `${base}/progress/loads?exercise_id=${ex}&weeks=8` : null, null).data;
   const muscles = useRemote(base && `${base}/progress/muscles`, null).data;
   const recs = useRemote(base && `${base}/records?limit=3`, null).data;
@@ -62,10 +65,9 @@ export default function Progresso() {
           <div className="section">
             <div className="card">
               <div className="row between"><span className="t-over">Músculos na semana</span>
-                <div style={{ width: 150 }}><Seg options={[{ value: 'frente', label: 'Frente' }, { value: 'costas', label: 'Costas' }]} value={side} onChange={setSide} label="Vista" /></div>
+                <div className="row gap-m t-cap"><span className="row gap-xs"><i className="pal-dot" style={{ '--pc': 'var(--acc)' }} />Mais</span><span className="row gap-xs"><i className="pal-dot" style={{ '--pc': 'var(--acc-line)' }} />Trabalhado</span></div>
               </div>
-              <BodyMap side={side} muscles={LIVE ? muscles?.muscles || {} : null} />
-              <div className="row center gap-l t-cap"><span className="row gap-xs"><i className="pal-dot" style={{ '--pc': 'var(--acc)' }} />Mais trabalhado</span><span className="row gap-xs"><i className="pal-dot" style={{ '--pc': 'var(--acc-line)' }} />Trabalhado</span></div>
+              <AnatomyMap sex={profile.sex} muscles={LIVE ? muscles?.muscles || {} : DEMO_MUSCLES} sets={LIVE ? muscles?.effective_sets || {} : DEMO_SETS} />
             </div>
           </div>
 
@@ -105,46 +107,6 @@ function LineChart({ data }) {
       {data.map((v, i) => <motion.circle key={i} cx={X(i)} cy={Y(v)} r={i === data.length - 1 ? 5 : 3} fill={i === data.length - 1 ? 'var(--acc)' : 'var(--bg)'} stroke="var(--acc)" strokeWidth="2" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.1 + i * 0.06 }} />)}
       {data.map((_, i) => <text key={i} className="chart-lbl" x={X(i)} y={H - 6} textAnchor="middle">S{i + 1}</text>)}
     </svg>
-  );
-}
-
-// Mapa muscular estilizado (frente/costas)
-const BODY = { peito: ['peito'], ombros: ['ombros', 'ombros-c'], biceps: ['biceps'], triceps: ['triceps-f', 'triceps'], core: ['core'], pernas: ['quad'], costas: ['costas'], lombar: ['lombar'], gluteos: ['gluteo'], posterior: ['post'] };
-function BodyMap({ side, muscles }) {
-  const fromApi = (lvl) => Object.entries(muscles || {}).filter(([, v]) => v === lvl).flatMap(([g]) => BODY[g] || []);
-  const hi = muscles ? fromApi('hi') : side === 'frente' ? ['peito', 'triceps-f'] : ['costas', 'triceps'];
-  const mid = muscles ? fromApi('mid') : side === 'frente' ? ['ombros', 'biceps'] : ['ombros-c', 'biceps-c'];
-  const cls = (id) => `m ${hi.includes(id) ? 'hi' : mid.includes(id) ? 'mid' : ''}`;
-  return (
-    <motion.div className="body-map" key={side} initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={springOr(SPRING.snappy)}>
-      <svg viewBox="0 0 140 230" width="150" height="246" role="img" aria-label={`Mapa do corpo, vista ${side === 'frente' ? 'frontal' : 'de costas'}${hi.length ? `: mais trabalhados ${[...new Set(hi)].join(', ')}` : ''}`}>
-        <circle className="base" cx="70" cy="20" r="14" />
-        <rect className="base" x="64" y="32" width="12" height="10" rx="4" />
-        {side === 'frente' ? (
-          <>
-            <ellipse className={cls('ombros')} cx="42" cy="52" rx="11" ry="9" /><ellipse className={cls('ombros')} cx="98" cy="52" rx="11" ry="9" />
-            <ellipse className={cls('peito')} cx="58" cy="60" rx="14" ry="11" /><ellipse className={cls('peito')} cx="82" cy="60" rx="14" ry="11" />
-            <ellipse className={cls('biceps')} cx="34" cy="78" rx="7" ry="14" /><ellipse className={cls('biceps')} cx="106" cy="78" rx="7" ry="14" />
-            <ellipse className={cls('triceps-f')} cx="28" cy="80" rx="3" ry="11" /><ellipse className={cls('triceps-f')} cx="112" cy="80" rx="3" ry="11" />
-            <rect className={cls('core')} x="57" y="74" width="26" height="38" rx="8" />
-            <ellipse className="base" cx="28" cy="110" rx="6" ry="14" /><ellipse className="base" cx="112" cy="110" rx="6" ry="14" />
-            <ellipse className={cls('quad')} cx="58" cy="148" rx="11" ry="26" /><ellipse className={cls('quad')} cx="82" cy="148" rx="11" ry="26" />
-            <ellipse className="base" cx="57" cy="196" rx="8" ry="20" /><ellipse className="base" cx="83" cy="196" rx="8" ry="20" />
-          </>
-        ) : (
-          <>
-            <ellipse className={cls('ombros-c')} cx="42" cy="52" rx="11" ry="9" /><ellipse className={cls('ombros-c')} cx="98" cy="52" rx="11" ry="9" />
-            <path className={cls('costas')} d="M52 48h36l6 22-8 26H54l-8-26z" />
-            <ellipse className={cls('triceps')} cx="33" cy="78" rx="7" ry="14" /><ellipse className={cls('triceps')} cx="107" cy="78" rx="7" ry="14" />
-            <rect className={cls('lombar')} x="58" y="98" width="24" height="14" rx="6" />
-            <ellipse className="base" cx="28" cy="110" rx="6" ry="14" /><ellipse className="base" cx="112" cy="110" rx="6" ry="14" />
-            <ellipse className={cls('gluteo')} cx="60" cy="124" rx="11" ry="10" /><ellipse className={cls('gluteo')} cx="80" cy="124" rx="11" ry="10" />
-            <ellipse className={cls('post')} cx="58" cy="156" rx="10" ry="22" /><ellipse className={cls('post')} cx="82" cy="156" rx="10" ry="22" />
-            <ellipse className="base" cx="57" cy="198" rx="8" ry="18" /><ellipse className="base" cx="83" cy="198" rx="8" ry="18" />
-          </>
-        )}
-      </svg>
-    </motion.div>
   );
 }
 
