@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { useNav } from '../../nav/nav';
 import Stack from '../../nav/Stack';
-import { useStore } from '../../store';
+import { useStore, LIVE } from '../../store';
+import * as live from '../../api/live';
+import { useRemote, invalidate } from '../../api/remote';
+import { subscribePush } from '../../api/push';
 import { Cover } from '../../ui/Overlay';
 import { Screen, Btn, Tap, Avatar, Row, Toggle, Seg, Stepper, Chip, Empty } from '../../ui/kit';
 import PalettePicker from '../../ui/PalettePicker';
@@ -36,8 +39,10 @@ export function Perfil() {
   const nav = useNav();
   const { s, act, profile, showToast } = useStore();
   const p = paletteById(profile.palette);
+  const used = s.profiles.length + (s.family?.length || 0);
+  const max = LIVE ? s.maxProfiles : s.premium === 'familia' ? 6 : FREE_PROFILES;
   const addProfile = () => {
-    if (s.profiles.length >= FREE_PROFILES && s.premium !== 'familia') nav.openCover('paywall', { reason: 'familia' });
+    if (used >= max) nav.openCover('paywall', { reason: 'familia' });
     else nav.push('add-profile', { from: 'family' });
   };
   return (
@@ -49,7 +54,7 @@ export function Perfil() {
       </div>
 
       <div className="section" style={{ marginTop: '1.25rem' }}>
-        <div className="section-h"><span className="t-h2">Trocar de perfil</span><span className="t-cap">{s.profiles.length} de {s.premium === 'familia' ? 6 : FREE_PROFILES}</span></div>
+        <div className="section-h"><span className="t-h2">Trocar de perfil</span><span className="t-cap">{used} de {max}</span></div>
         <div className="chips" style={{ gap: '1rem', paddingTop: 6, paddingBottom: 6 }}>
           {s.profiles.map((x) => (
             <Tap key={x.id} className="col center gap-xs" style={{ flex: 'none' }} onClick={() => {
@@ -83,7 +88,7 @@ export function Perfil() {
       <div className="section">
         <div className="list">
           <Row icon="palette" iconKind="acc" title="Aparência e cores" value={p.name} onClick={() => nav.push('appearance')} />
-          <Row icon="users" title="Família" value={`${s.profiles.length} perfis`} onClick={() => nav.push('family')} />
+          {!s.account?.isGuest && <Row icon="users" title="Família" value={`${used} perfis`} onClick={() => nav.push('family')} />}
           <Row icon="bell" title="Notificações" onClick={() => nav.push('notifications')} />
           <Row icon="ruler" title="Unidades e descanso" value={s.settings.units} onClick={() => nav.push('units')} />
           {!isStandalone() && <Row icon="download" title="Instalar na tela inicial" sub="Tela cheia e funciona offline" onClick={() => nav.push('install-app')} />}
@@ -115,8 +120,9 @@ export function Perfil() {
 // ---------------- Família ----------------
 export function Family() {
   const nav = useNav();
-  const { s } = useStore();
-  const max = s.premium === 'familia' ? 6 : FREE_PROFILES;
+  const { s, act, showToast } = useStore();
+  const max = LIVE ? s.maxProfiles : s.premium === 'familia' ? 6 : FREE_PROFILES;
+  const used = s.profiles.length + (s.family?.length || 0);
   return (
     <Screen large title="Família" backLabel="Perfil">
       <div className="pad"><p className="t-sub" style={{ margin: 0 }}>Cada pessoa tem plano, histórico, personal e cor próprios. Ninguém vê os dados de saúde dos outros.</p></div>
@@ -129,11 +135,21 @@ export function Family() {
               <Icon name="fwd" size={18} className="chev" />
             </Tap>
           ))}
+          {(s.family || []).map((x) => (
+            <div key={x.id} className="list-row">
+              <Avatar profile={x} size={36} />
+              <span className="grow col" style={{ gap: 2 }}><span className="t-body" style={{ fontWeight: 500 }}>{x.name}</span><span className="t-cap">No celular dela · você não vê os dados</span></span>
+              <Tap className="nav-btn" style={{ color: 'var(--danger)', fontSize: '.9375rem' }} onClick={async () => {
+                const ok = await nav.confirm({ title: `Remover ${x.name}?`, message: 'O perfil e todo o histórico dele serão apagados. Não dá para desfazer.', confirm: 'Remover', destructive: true });
+                if (ok) { act.removeProfile(x.id); showToast(`${x.name} removido`, { icon: 'trash' }); }
+              }}>Remover</Tap>
+            </div>
+          ))}
         </div>
-        <p className="t-cap" style={{ margin: '.5rem .25rem 0' }}>{s.profiles.length} de {max} perfis{s.premium !== 'familia' ? ' no plano gratuito' : ''}</p>
+        <p className="t-cap" style={{ margin: '.5rem .25rem 0' }}>{used} de {max} perfis{s.premium !== 'familia' ? ' no plano gratuito' : ''}</p>
       </div>
       <div className="section col gap-s">
-        <Btn kind="tinted" full icon="plus" onClick={() => (s.profiles.length >= max ? nav.openCover('paywall', { reason: 'familia' }) : nav.push('add-profile', { from: 'family' }))}>Adicionar perfil neste celular</Btn>
+        <Btn kind="tinted" full icon="plus" onClick={() => (used >= max ? nav.openCover('paywall', { reason: 'familia' }) : nav.push('add-profile', { from: 'family' }))}>Adicionar perfil neste celular</Btn>
         <Btn kind="secondary" full icon="share" onClick={() => nav.push('invite')}>Convidar para outro celular</Btn>
       </div>
     </Screen>
@@ -141,9 +157,19 @@ export function Family() {
 }
 
 export function Invite() {
+  const nav = useNav();
   const { showToast } = useStore();
-  const code = 'TREINO-4F7K';
-  const link = `https://treinoia.app/convite/${code}`;
+  const [inv, setInv] = useState(LIVE ? null : { code: 'TREINO-4F7K', url: 'https://treinae.app/#convite-TREINO-4F7K' });
+  const pending = useRemote(LIVE ? '/invites?status=pending' : null, null);
+  useEffect(() => {
+    if (!LIVE) return;
+    live.post('/invites', {}).then((x) => { setInv(x); pending.reload(); }).catch((e) => {
+      if (e?.code === 'plan_limit') { nav.pop(); setTimeout(() => nav.openCover('paywall', { reason: 'familia' }), 250); }
+      else showToast('Sem conexão para criar o convite.', { icon: 'alert' });
+    });
+  }, []);
+  const code = inv?.code || '…';
+  const link = inv?.url || '';
   const share = async () => {
     try { if (navigator.share) { await navigator.share({ title: 'Treinaê', text: 'Entra na nossa Conta Família do Treinaê:', url: link }); return; } } catch { return; }
     copy();
@@ -165,7 +191,14 @@ export function Invite() {
       </div>
       <div className="section">
         <div className="section-h"><span className="t-h2">Convites pendentes</span></div>
-        <div className="list"><div className="list-row"><span className="ri"><Icon name="clock" size={16} /></span><span className="grow col" style={{ gap: 2 }}><span className="t-body">Enviado ontem</span><span className="t-cap">Expira em 6 dias</span></span><Tap className="nav-btn" style={{ color: 'var(--danger)', fontSize: '.9375rem' }} onClick={() => showToast('Convite cancelado')}>Cancelar</Tap></div></div>
+        <div className="list">
+          {(LIVE ? pending.data?.items || [] : [{ id: 'x', code: 'TREINO-9QZ2', expires_at: new Date(Date.now() + 6 * 864e5).toISOString() }]).map((x) => (
+            <div key={x.id} className="list-row"><span className="ri"><Icon name="clock" size={16} /></span>
+              <span className="grow col" style={{ gap: 2 }}><span className="t-body tnum">{x.code}</span><span className="t-cap">Expira em {Math.max(1, Math.ceil((new Date(x.expires_at) - Date.now()) / 864e5))} dias</span></span>
+              <Tap className="nav-btn" style={{ color: 'var(--danger)', fontSize: '.9375rem' }} onClick={async () => { if (LIVE) { await live.del(`/invites/${x.id}`).catch(() => {}); pending.reload(); } showToast('Convite cancelado'); }}>Cancelar</Tap>
+            </div>
+          ))}
+        </div>
       </div>
     </Screen>
   );
@@ -180,7 +213,7 @@ export function EditProfile({ id }) {
     <Screen title={x.name} backLabel="Família">
       <div className="col center" style={{ paddingTop: '.5rem' }}><Avatar profile={{ ...x, name }} size={84} /></div>
       <div className="section">
-        <div className="field"><label htmlFor="en">Nome</label><input id="en" className="input" value={name} maxLength={20} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim().length >= 2 && act.updateProfile(x.id, { name: name.trim() })} /></div>
+        <div className="field"><label htmlFor="en">Nome</label><input id="en" className="input" value={name} maxLength={20} onChange={(e) => setName(e.target.value)} onBlur={() => { if (name.trim().length < 2 || name.trim() === x.name) return; act.updateProfile(x.id, { name: name.trim() }); if (LIVE) live.patch(`/profiles/${x.id}`, { name: name.trim() }).catch(() => {}); }} /></div>
       </div>
       <div className="section">
         <div className="section-h"><span className="t-h2">Cor de {x.name}</span></div>
@@ -242,10 +275,18 @@ function ThemePreview() {
 // ---------------- Notificações ----------------
 export function Notifications() {
   const nav = useNav();
-  const { s, act } = useStore();
+  const { s, act, profile } = useStore();
   const n = s.settings.notif;
-  const set = (patch) => act.settings({ notif: { ...n, ...patch } });
+  const remote = useRemote(LIVE ? `/profiles/${profile.id}/notification-settings` : null, null).data;
+  // modo real: os ajustes ficam no servidor (é ele quem manda o lembrete no horário certo)
+  useEffect(() => { if (remote) act.settings({ notif: { treino: remote.workout_reminder, descanso: remote.rest_end, resumo: remote.weekly_summary, hora: remote.time, dias: remote.weekdays } }); }, [remote]);
+  const set = (patch) => {
+    const next = { ...n, ...patch };
+    act.settings({ notif: next });
+    if (LIVE) live.put(`/profiles/${profile.id}/notification-settings`, { workout_reminder: next.treino, rest_end: next.descanso, weekly_summary: next.resumo, time: next.hora, weekdays: next.dias, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }).catch(() => {});
+  };
   const [perm, setPerm] = useState(notifPermission());
+  useEffect(() => { if (LIVE && perm === 'granted') subscribePush(profile.id); }, [perm, profile.id]);
   const ios = platform() === 'ios';
   return (
     <Screen large title="Notificações" backLabel="Perfil">
@@ -290,7 +331,11 @@ export function Notifications() {
 }
 
 export function Units() {
-  const { s, act } = useStore();
+  const { s, act: a0, profile } = useStore();
+  const act = { settings: (patch) => {
+    a0.settings(patch);
+    if (LIVE) live.patch(`/profiles/${profile.id}`, { ...(patch.units ? { units: patch.units } : {}), ...(patch.rest ? { default_rest_seconds: patch.rest } : {}) }).catch(() => {});
+  } };
   return (
     <Screen large title="Unidades e descanso" backLabel="Perfil">
       <div className="section col gap-l" style={{ marginTop: '.5rem' }}>
@@ -305,7 +350,22 @@ export function Units() {
 export function DataExport() {
   const { s } = useStore();
   const [state, setState] = useState('idle');
+  const { showToast } = useStore();
+  const runLive = async () => {
+    setState('busy');
+    try {
+      const { export_id } = await live.post('/me/exports', {});
+      for (let i = 0; i < 60; i++) {
+        const x = await live.get(`/me/exports/${export_id}`);
+        if (x.status === 'done' && x.download_url) { location.href = x.download_url; haptics.success(); setState('done'); return; }
+        if (x.status === 'failed') break;
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      throw new Error('timeout');
+    } catch (e) { setState('idle'); showToast(e?.code === 'too_many_attempts' ? 'Você já pediu várias exportações. Tente em 1 hora.' : 'Não deu para gerar agora. Tente de novo.', { icon: 'alert' }); }
+  };
   const run = () => {
+    if (LIVE) return runLive();
     setState('busy');
     setTimeout(() => {
       // Gera um .json e baixa pelo navegador (no PWA instalado, abre a folha de compartilhar/salvar do sistema).
@@ -321,7 +381,7 @@ export function DataExport() {
   return (
     <Screen large title="Exportar meus dados" backLabel="Perfil" footer={state === 'done' ? <Btn kind="secondary" full onClick={run}>Gerar de novo</Btn> : <Btn full onClick={run} disabled={state === 'busy'}>{state === 'busy' ? 'Gerando arquivo…' : 'Gerar arquivo'}</Btn>}>
       {state === 'done' ? (
-        <Empty icon="check" title="Arquivo pronto" text="Baixamos um arquivo com todos os seus dados: perfis, planos, treinos, refeições e ajustes." />
+        <Empty icon="check" title="Arquivo pronto" text={LIVE ? 'O download começou e também mandamos um aviso por e-mail. O link vale por 24 horas.' : 'Baixamos um arquivo com todos os seus dados: perfis, planos, treinos, refeições e ajustes.'} />
       ) : (
         <div className="section" style={{ marginTop: '.5rem' }}>
           <p className="t-sub" style={{ margin: '0 0 1rem' }}>Pela LGPD, você pode levar seus dados quando quiser. O arquivo inclui:</p>
@@ -361,8 +421,8 @@ export function Help() {
       </div>
       <div className="section">
         <div className="list">
-          <Row icon="mail" iconKind="acc" title="Falar com o suporte" sub="Respondemos em até 1 dia útil" onClick={() => { location.href = 'mailto:suporte@treinoia.app'; }} />
-          <Row icon="alert" title="Reportar um problema" sub="Anexamos as informações do aparelho" onClick={() => { location.href = 'mailto:suporte@treinoia.app?subject=Problema%20no%20app'; }} />
+          <Row icon="mail" iconKind="acc" title="Falar com o suporte" sub="Respondemos em até 1 dia útil" onClick={() => { location.href = 'mailto:suporte@treinae.app'; }} />
+          <Row icon="alert" title="Reportar um problema" sub="Anexamos as informações do aparelho" onClick={() => { location.href = 'mailto:suporte@treinae.app?subject=Problema%20no%20app'; }} />
         </div>
       </div>
     </Screen>
@@ -381,7 +441,7 @@ const DOCS = {
     ['Quais dados coletamos', 'Dados de cadastro (nome, e-mail), respostas da anamnese (idade, sexo, medidas, limitações, prontidão para atividade física), treinos e refeições registrados.'],
     ['Para que usamos', 'Só para montar, ajustar e mostrar seus treinos e sua evolução. Dados de saúde são tratados como dados pessoais sensíveis, com base no seu consentimento (LGPD, art. 11).'],
     ['Com quem compartilhamos', 'Com provedores de infraestrutura e de IA estritamente necessários para o funcionamento do app, sob contrato. Não vendemos seus dados.'],
-    ['Seus direitos', 'Acessar, corrigir, exportar e excluir seus dados, e revogar consentimentos, direto no app ou pelo e-mail privacidade@treinoia.app.'],
+    ['Seus direitos', 'Acessar, corrigir, exportar e excluir seus dados, e revogar consentimentos, direto no app ou pelo e-mail privacidade@treinae.app.'],
     ['Retenção', 'Mantemos seus dados enquanto a conta existir. Ao excluir a conta, apagamos tudo em até 30 dias, exceto o que a lei exigir guardar.'],
   ] },
 };
@@ -435,7 +495,7 @@ export function About() {
         <div className="list">
           <Row icon="star" title="Avaliar o app" onClick={() => {}} />
           <Row icon="doc" title="Licenças de código aberto" onClick={() => {}} />
-          <Row icon="info" title="Site" value="treinoia.app" onClick={() => {}} />
+          <Row icon="info" title="Site" value="treinae.app" onClick={() => {}} />
         </div>
         <p className="t-cap" style={{ textAlign: 'center', marginTop: '1.25rem' }}>Feito em Curitiba · Base nutricional: Tabela TACO (Unicamp) · Fotos dos exercícios: free-exercise-db (domínio público)</p>
       </div>
@@ -446,7 +506,7 @@ export function About() {
 export function Account() {
   const nav = useNav();
   const { s } = useStore();
-  const prov = s.account?.provider || 'google';
+  const prov = s.account?.providers ? (s.account.providers.includes('email') ? 'email' : s.account.providers[0]) : s.account?.provider || 'google';
   return (
     <Screen large title="Conta" backLabel="Perfil">
       <div className="section" style={{ marginTop: '.5rem' }}>
@@ -468,10 +528,23 @@ export function DeleteAccount() {
   const nav = useNav();
   const { s, act, showToast } = useStore();
   const [txt, setTxt] = useState('');
-  const ok = txt.trim().toUpperCase() === 'EXCLUIR';
+  const [pw, setPw] = useState('');
+  const [needPw, setNeedPw] = useState(false);
+  const ok = txt.trim().toUpperCase() === 'EXCLUIR' && (!needPw || pw.length > 0);
   const del = async () => {
     const yes = await nav.confirm({ title: 'Excluir conta de vez?', message: 'Todos os perfis, treinos e dados serão apagados. Isso não pode ser desfeito.', confirm: 'Excluir', destructive: true });
     if (!yes) return;
+    if (LIVE) {
+      try { await live.del('/me', needPw ? { password: pw } : {}); }
+      catch (e) {
+        if (e?.code === 'reauth_required') {
+          // por segurança a exclusão pede login recente: com senha, pede aqui; com Google/Apple, entra de novo
+          if (s.account?.providers?.includes('email')) { setNeedPw(true); showToast('Confirme sua senha para excluir.', { icon: 'alert' }); }
+          else { act.signOut(); nav.goEntrada('auth', { mode: 'login' }); showToast('Entre de novo e repita a exclusão.', { icon: 'alert' }); }
+        } else showToast('Sem conexão. Tente de novo.', { icon: 'alert' });
+        return;
+      }
+    }
     act.deleteAccount(); nav.goEntrada('welcome');
     setTimeout(() => showToast('Conta excluída. Sentiremos sua falta.', { icon: 'check' }), 300);
   };
@@ -486,6 +559,7 @@ export function DeleteAccount() {
       </div>
       <div className="section">
         <div className="field"><label htmlFor="cf">Para confirmar, digite EXCLUIR</label><input id="cf" className="input" value={txt} onChange={(e) => setTxt(e.target.value)} autoCapitalize="characters" autoComplete="off" /></div>
+        {needPw && <div className="field mt-m"><label htmlFor="cpw">Sua senha</label><input id="cpw" className="input" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>}
       </div>
     </Screen>
   );

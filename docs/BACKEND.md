@@ -2,13 +2,32 @@
 
 Documento derivado das telas da v2 do front (PWA). Para cada tela: o que ela mostra, de onde vêm os dados, o que ela dispara e as regras que o backend precisa garantir. No fim, o modelo de dados completo, a lista de endpoints e a ordem sugerida de implementação.
 
-> Convenções: API REST com JSON, autenticação por token (JWT de acesso curto + refresh), datas em ISO 8601 UTC, IDs em UUID, pesos em kg (conversão para lb só na exibição), valores monetários em centavos. Os nomes de tela entre crases são os mesmos do `?tela=` do front.
+> Convenções: API REST com JSON, autenticação por token (JWT de acesso curto + refresh), datas em ISO 8601 UTC, IDs em UUID (exceção: catálogo de exercícios e alimentos usa slug legível, ex. `supino-reto`, `feijao`), pesos em kg (conversão para lb só na exibição), valores monetários em centavos. Os nomes de tela entre crases são os mesmos do `?tela=` do front.
+
+> **Implementação:** `api/` (Node 22 + TypeScript, Fastify 5, Drizzle ORM, PostgreSQL 16). Contrato gerado em `contracts/openapi.json`; schema do plano da IA em `contracts/plan.schema.json`. 65 rotas, 40 testes de integração.
+
+## 0. Revisão desta versão (o que mudou em relação ao rascunho)
+
+| # | Problema no rascunho | Como ficou |
+| --- | --- | --- |
+| 1 | Treino offline quebrava: série precisava do `session_id` do servidor | O aparelho gera o id da sessão: `PUT /profiles/{id}/sessions/{session_id}` (idempotente). Séries: `PUT /sessions/{sid}/sets/{set_id}` |
+| 2 | Consentimento de saúde era da conta | Termos e privacidade são da conta; **dados de saúde são por perfil**, dados pela própria pessoa (`POST /profiles/{id}/consents/health` ou `health_consent` ao criar o perfil) |
+| 3 | Menores de 13–17 sem regra de responsável (LGPD art. 14) | **v1 só para maiores de 18** (`422 min_age`). Menores ficam para depois, com fluxo de responsável |
+| 4 | Convite sem tabela de acesso | `profile_member (profile_id, account_id, role)`. Convidado é `self` só do próprio perfil; o titular **não** lê os dados dele, só remove |
+| 5 | `GET /jobs/{id}` sem dono | `job` guarda `account_id` e `profile_id`; leitura só pelo dono |
+| 6 | Anamnese guardava `age` | Guarda `birth_date` (aceita `age` por compatibilidade). Sexo "não informado" usa a média das constantes de Mifflin (−78) |
+| 7 | Perfil identificado por cabeçalho **e** por caminho | Só pelo caminho (`/profiles/{id}/…`). Cabeçalho `X-Profile-Id` removido |
+| 8 | Recorde calculado diferente no front e no back | O servidor fecha a sessão e devolve os recordes; o front mostra o que veio |
+| — | `streak_days` gravado no perfil | Sempre calculado a partir das sessões |
+| — | Nível da anamnese × nível ganho treinando | Primeira anamnese define; as seguintes só **sobem** o nível |
+| — | `/sync` sem exclusões | Tabela `tombstones` + `deleted_at` nas entradas de alimentação |
+| — | Loja de apps | Se virar app nativo na App Store/Play Store, assinatura digital precisa ir pela compra no app (IAP). Stripe/Pix valem para o PWA |
 
 ---
 
 ## 1. Princípios que guiam o backend
 
-1. **Conta ≠ perfil.** Uma *conta* (login, cobrança) tem de 1 a 6 *perfis* (pessoas da família). Todo dado de treino, alimentação e saúde pertence a um **perfil**, nunca à conta. Um perfil não lê dados de outro.
+1. **Conta ≠ perfil.** Uma *conta* (login, cobrança) tem de 1 a 6 *perfis* (pessoas da família). Todo dado de treino, alimentação e saúde pertence a um **perfil**, nunca à conta. Quem acessa cada perfil está em `profile_member`; um perfil não lê dados de outro.
 2. **Cálculo é do backend, conversa é do LLM.** Somas de calorias, volume, recordes, sequência, nível, progressão de carga e similaridade de exercícios são determinísticos e ficam no código. O LLM só **gera/ajusta plano** (saída em JSON validada) e **conversa** no chat do personal.
 3. **O LLM nunca inventa exercício.** Ele só pode referenciar `exercise_id` que existe no catálogo. Toda saída do LLM passa por validação de schema antes de ser salva.
 4. **Treino funciona offline.** O front registra séries sem internet e sincroniza depois. O backend precisa aceitar envios atrasados e repetidos (idempotência).
@@ -46,14 +65,18 @@ Documento derivado das telas da v2 do front (PWA). Para cada tela: o que ela mos
 - `POST /auth/password/reset` `{ token, new_password }` → invalida todas as sessões.
 
 #### `consent` — Antes de começar
-- **Ação:** `POST /me/consents` `{ terms_version, privacy_version, health_data: true, marketing_email: bool }`
-- **Regra:** sem `health_data = true` o backend **recusa** gravar anamnese e gerar plano (`403 consent_required`).
+- **Ação (conta):** `POST /me/consents` `{ terms_version, privacy_version, marketing_email: bool }`
+- **Ação (saúde, por perfil):** `POST /profiles/{id}/consents/health` `{ granted: true, declared_name }`, ou `health_consent: true` em `POST /profiles` quando quem cria é a própria pessoa (primeiro perfil).
+- Perfis criados para outra pessoa no mesmo celular abrem a tela `health-consent`, onde a própria pessoa aceita.
+- **Regra:** sem consentimento de saúde **do perfil**, o backend recusa gravar anamnese e gerar plano (`403 consent_required`).
+- `GET /me` devolve `consents.needs_acceptance = true` quando há versão nova de termos/privacidade.
 - **Guardar:** versão do documento aceito, data/hora, IP e user-agent (prova do consentimento). Revogação gera novo registro, não apaga o antigo.
 
 #### `who` — Quem está treinando?
 - **Lê:** `GET /profiles` → `[{ id, name, palette, level, is_owner, has_plan }]`
-- **Ação:** escolher perfil é só estado do cliente; as chamadas seguintes mandam o cabeçalho `X-Profile-Id`.
-- **Regra:** todo endpoint de dados de perfil valida que o `X-Profile-Id` pertence à conta do token.
+- **Ação:** escolher perfil é só estado do cliente; as chamadas seguintes usam o id no caminho (`/profiles/{id}/…`).
+- **Regra:** todo endpoint de dados de perfil valida em `profile_member` que a conta do token acessa aquele perfil. Sem acesso → `404` (não revela que existe).
+- `GET /profiles` também devolve `family` (perfis de convidados, só nome e cor) e `max_profiles`.
 
 #### `new-profile` / `add-profile` — Nome e cor
 - **Ação:** `POST /profiles` `{ name, palette }`
@@ -67,7 +90,7 @@ Documento derivado das telas da v2 do front (PWA). Para cada tela: o que ela mos
     "goal": "hipertrofia | forca | emagrecimento | condicionamento",
     "experience": "nunca | lt_6m | 6m_2a | gt_2a",
     "sex": "F | M | nao_informado",
-    "age": 32, "height_cm": 175, "weight_kg": 78.0,
+    "birth_date": "1994-05-10", "height_cm": 175, "weight_kg": 78.0,
     "days_per_week": 4, "minutes_per_session": 60,
     "place": "academia | casa | ambos",
     "home_equipment": ["halteres", "elastico", "barra_fixa", "banco", "kettlebell", "colchonete"],
@@ -79,7 +102,8 @@ Documento derivado das telas da v2 do front (PWA). Para cada tela: o que ela mos
 - **Regras derivadas (no backend):**
   - `level` = Iniciante (nunca, < 6 m) · Intermediário (6 m–2 a) · Avançado (> 2 a).
   - `parq` com algum `true` → `profile.medical_clearance_recommended = true` e o gerador de plano começa conservador (sem séries até a falha, RPE ≤ 7).
-  - Idade < 13 → recusar (`422 min_age`). 13–17 → marcar `is_minor = true` (exigir responsável na conta).
+  - Idade < 18 → recusar (`422 min_age`) nesta versão.
+  - Envio parcial vira rascunho (`complete: false`) e é completado nos passos seguintes; anamnese concluída gera versão nova. O conteúdo é guardado criptografado (AES-256-GCM).
 
 #### `install` / `install-app`
 - Sem backend. (Opcional: `POST /events` para medir taxa de instalação.)
@@ -132,8 +156,9 @@ Documento derivado das telas da v2 do front (PWA). Para cada tela: o que ela mos
 - **Ação:** "Começar treino" → `POST /profiles/{id}/sessions` (ver `exec`).
 
 #### `exec` — Execução
-- **Ação ao começar:** `POST /profiles/{id}/sessions` `{ client_id, plan_workout_id, started_at }` → `{ session_id }`
-  - `client_id` é um UUID gerado no aparelho: se a mesma sessão chegar duas vezes (offline + retry), o backend devolve a existente.
+- **Ação ao começar:** `PUT /profiles/{id}/sessions/{session_id}` `{ plan_workout_id, started_at }` → `201` (criou) ou `200` (já existia)
+  - `session_id` é um UUID gerado no aparelho, então o treino começa e registra séries **sem internet**. Repetir a chamada devolve a mesma sessão.
+  - `POST /profiles/{id}/sessions` com `client_id` continua aceito, por compatibilidade.
 - **Registrar série:** `PUT /sessions/{sid}/sets/{client_set_id}` `{ exercise_id, order, set_index, kg, reps, done_at }` — **idempotente** (PUT por id do cliente).
 - **Desmarcar série:** `DELETE /sessions/{sid}/sets/{client_set_id}`
 - **Editar carga/reps** (`set-edit`): mesmo `PUT`; "aplicar nas próximas" é só do cliente.
@@ -233,7 +258,7 @@ Documento derivado das telas da v2 do front (PWA). Para cada tela: o que ela mos
 
 #### `meal-add` — Adicionar alimento
 - **Lê:** `GET /foods?q=` (TACO; busca sem acento) e `GET /profiles/{id}/foods/frequent` (top 5 dos últimos 30 dias).
-- **Ação (sheet `food`):** `POST /profiles/{id}/nutrition/entries` `{ client_id, date, meal: cafe|almoco|lanche|jantar, food_id, qty }`
+- **Ação (sheet `food`):** `PUT /profiles/{id}/nutrition/entries/{entry_id}` `{ date, meal: cafe|almoco|lanche|jantar, food_id, qty, portion_g? }` (id gerado no aparelho). Reenviar o mesmo id depois de apagar = desfazer.
 - **Dados:** porções em medidas caseiras (colher, concha, unidade) convertidas para gramas — base TACO + medidas da POF/IBGE.
 - Futuro: `GET /foods/barcode/{ean}` (Open Food Facts).
 
@@ -268,7 +293,7 @@ Documento derivado das telas da v2 do front (PWA). Para cada tela: o que ela mos
 
 #### `perfil`
 - **Lê:** `GET /me` (conta, assinatura) + `GET /profiles`.
-- **Trocar de perfil:** só cliente (`X-Profile-Id`).
+- **Trocar de perfil:** só cliente (o id vai no caminho das chamadas).
 
 #### `family`
 - **Lê:** `GET /profiles`
@@ -277,7 +302,8 @@ Documento derivado das telas da v2 do front (PWA). Para cada tela: o que ela mos
 #### `invite` — Convidar para outro celular
 - **Ações:** `POST /invites` → `{ code: "TREINO-4F7K", url, expires_at }` (uso único, 7 dias)
 - `GET /invites?status=pending` · `DELETE /invites/{id}`
-- Quem aceita: `POST /invites/{code}/accept` (com o próprio login) → cria o perfil dentro da conta do titular e dá acesso **só àquele perfil**.
+- Quem aceita: `POST /invites/{code}/accept` `{ name, palette }` (com o próprio login) → cria o perfil dentro da conta do titular (conta no limite de perfis dele) e grava `profile_member(role = self)` só para quem aceitou.
+- **O titular não recebe acesso aos dados do convidado**: vê nome e cor em `family` e pode remover o perfil. O convidado aceita o próprio consentimento de saúde.
 
 #### `edit-profile`
 - **Ações:** `PATCH /profiles/{id}` `{ name?, palette? }` · `DELETE /profiles/{id}` (apaga em cascata: plano, sessões, refeições, anamnese).
@@ -328,7 +354,8 @@ Documento derivado das telas da v2 do front (PWA). Para cada tela: o que ela mos
 ## 3. Modelo de dados
 
 ```
-account ─┬─< profile ─┬─ anamnesis (1:1, versionada)
+account ─┬─< profile ─┬─ anamnesis (versionada, criptografada)
+         ├─< profile_member >─ profile   (quem acessa cada perfil)
          │            ├─< plan ─< plan_workout ─< plan_exercise
          │            ├─< session ─< session_set
          │            │           ├─< session_swap
@@ -348,30 +375,37 @@ exercise (catálogo global) ─< exercise_media
 
 | Tabela | Campos principais |
 | --- | --- |
-| **account** | id, email (único), password_hash?, providers jsonb, created_at, deleted_at? |
-| **profile** | id, account_id, name, palette, is_owner, is_minor, level, goal, days_per_week, minutes_per_session, place, home_equipment text[], limitations text[], temp_limitations jsonb `[{region, until}]`, units, default_rest_seconds, medical_clearance_recommended, streak_days, created_at |
+| **account** | id, email (único), password_hash?, token_version, created_at, deleted_at?, purge_after? |
+| **account_identity** | provider (google, apple), subject, account_id |
+| **refresh_token** | id, account_id, token_hash, family_id (cadeia de rotação), expires_at, revoked_at? |
+| **profile_member** | profile_id, account_id, role (owner, self) |
+| **profile** | id, account_id (titular), name, palette, birth_date, sex, height_cm, weight_kg, level, level_since, goal, experience, days_per_week, training_weekdays int[], minutes_per_session, place, home_equipment text[], limitations text[], temp_limitations jsonb `[{region, until}]`, units, tz, default_rest_seconds, medical_clearance_recommended, onboarded_at, created_at, updated_at |
 | **anamnesis** | profile_id, version, data jsonb (payload do passo a passo), parq bool[], created_at |
-| **consent** | id, account_id, kind (terms, privacy, health_data, marketing), document_version, granted bool, ip, user_agent, created_at |
+| **consent** | id, account_id, profile_id? (obrigatório em health_data), kind (terms, privacy, health_data, marketing_email), document_version, granted bool, declared_name, ip, user_agent, created_at |
 | **exercise** | id (slug: `supino-reto`), name_pt, name_en, muscle, secondary text[], equipment, place, level, pattern, cues text[], mistakes text[], source (free-exercise-db), source_id |
 | **exercise_media** | exercise_id, kind (start, end, gif, video), url, width, height, license, attribution |
 | **plan** | id, profile_id, status (active, archived), generated_by (llm, template), llm_model, edited_by_user, original_snapshot jsonb, created_at |
 | **plan_workout** | id, plan_id, code (A–D), name, focus, est_minutes, weekday_hint |
 | **plan_exercise** | id, plan_workout_id, exercise_id, order, sets, rep_min, rep_max, target_kg, rest_seconds |
-| **session** | id, client_id (único por perfil), profile_id, plan_workout_id, started_at, finished_at?, status (open, done, incomplete), feel?, volume_kg, duration_s |
+| **session** | id (gerado no aparelho), profile_id, plan_workout_id, started_at, finished_at?, status (open, done, incomplete), feel?, volume_kg, duration_s |
 | **session_set** | id, client_set_id (único), session_id, exercise_id, order, set_index, kg, reps, done_at |
 | **session_swap** | session_id, order, from_exercise_id, to_exercise_id, at |
 | **pain_report** | id, profile_id, session_id, exercise_id, region, intensity, action, created_at |
 | **personal_record** | profile_id, exercise_id, kg, reps, est_1rm, session_id, achieved_at |
 | **coach_message** | id, profile_id, role (user, assistant, tool), text, context jsonb, tokens_in, tokens_out, created_at |
 | **food** | id, source (taco, off), name, portion_label, portion_g, kcal, protein_g, carbs_g, fat_g, barcode? |
-| **nutrition_entry** | id, client_id, profile_id, date, meal, food_id, qty, kcal (snapshot), created_at |
+| **nutrition_entry** | id (gerado no aparelho), profile_id, date, meal, food_id, qty, grams, kcal/proteína/carbo/gordura (snapshot), created_at, updated_at, deleted_at? |
 | **nutrition_goal** | profile_id, kcal, protein_g, carbs_g, fat_g, source (auto, manual) |
 | **notification_settings** | profile_id, workout_reminder, time, weekdays int[], rest_end, weekly_summary, tz |
 | **push_subscription** | id, account_id, profile_id, endpoint (único), p256dh, auth, user_agent, created_at, last_ok_at |
 | **invite** | id, account_id, code, expires_at, accepted_by_account_id?, profile_id?, status |
 | **subscription** | account_id, plan_id, status, gateway, gateway_customer_id, current_period_end, trial_end |
 | **data_export** | id, account_id, status, file_url, expires_at |
-| **job** | id, kind (plan_generate, export, coach_note), status, step, result jsonb, error, created_at |
+| **job** | id, account_id, profile_id?, kind (plan_generate, export), status, step, payload, result jsonb, error, attempts, run_after, created_at |
+| **coach_note** | profile_id, kind (daily, weekly_nutrition), for_date, text (cache das notas do personal) |
+| **scheduled_push** | id, profile_id, fire_at, title, body, sent_at?, canceled_at? (fim do descanso) |
+| **tombstone** | account_id, profile_id?, entity, entity_id, at (exclusões para o `/sync`) |
+| **billing_event** | id do evento no gateway (idempotência do webhook) |
 
 Índices importantes: `session(profile_id, started_at desc)`, `session_set(session_id)`, `nutrition_entry(profile_id, date)`, `personal_record(profile_id, exercise_id)`, `exercise` com busca *unaccent* + trigram em `name_pt`.
 
@@ -421,7 +455,8 @@ exercise (catálogo global) ─< exercise_media
 
 ## 6. Sincronização offline
 
-- Toda criação feita no aparelho leva um `client_id` (UUID v4). Repetir a chamada não duplica.
+- Toda criação feita no aparelho usa um id gerado ali mesmo (UUID v4) no caminho da chamada (`PUT …/{id}`). Repetir a chamada não duplica.
+- O front guarda a fila em `localStorage` e reenvia em ordem quando a conexão volta; erro de rede ou 5xx mantém na fila, erro de dado (4xx) descarta.
 - Séries usam `PUT` por `client_set_id` (último valor vence, desempate por `done_at`).
 - O cliente guarda uma fila (IndexedDB) e reenvia em ordem; o backend aceita `done_at` no passado (até 7 dias).
 - `GET /sync?since=<cursor>` devolve mudanças feitas em outro aparelho (perfil, plano, metas) para o cliente atualizar o cache.
@@ -450,6 +485,8 @@ exercise (catálogo global) ─< exercise_media
 
 ## 9. Ordem sugerida de implementação
 
+> Status: as 10 etapas estão implementadas em `api/` e ligadas ao front. Pendente só o que depende de chave externa: provedor de IA, login Google/Apple, Stripe, VAPID e e-mail.
+
 1. **Auth + conta + perfis + consentimento** (`auth`, `consent`, `who`, `new-profile`)
 2. **Catálogo de exercícios** com seed e busca (`library`, `exercise`)
 3. **Anamnese + plano por template** (sem LLM ainda) → já dá para usar o app inteiro
@@ -465,40 +502,85 @@ exercise (catálogo global) ─< exercise_media
 
 ## 10. Endpoints — lista de referência
 
-| Método | Rota | Tela |
-| --- | --- | --- |
-| POST | /auth/apple · /auth/google · /auth/signup · /auth/login · /auth/refresh | auth, auth-email |
-| POST | /auth/password/forgot · /auth/password/reset | forgot |
-| GET · DELETE | /me | splash, perfil, account, delete-account |
-| POST | /me/consents | consent |
-| GET · POST | /profiles | who, family, new-profile |
-| PATCH · DELETE | /profiles/{id} | edit-profile, appearance, units, edit-plan |
-| PUT | /profiles/{id}/anamnesis | anamnese |
-| POST | /profiles/{id}/plans/generate | generating, edit-plan |
-| GET | /jobs/{id} · /jobs/{id}/events | generating, data-export |
-| GET | /profiles/{id}/plans/current | plan-ready, treinos |
-| POST | /plans/{id}/restore | edit-plan |
-| GET | /plan-workouts/{id} | workout |
-| PUT | /plan-workouts/{id}/exercises | edit-workout |
-| GET | /profiles/{id}/today | hoje |
-| POST | /profiles/{id}/sessions | exec |
-| PUT · DELETE | /sessions/{sid}/sets/{client_set_id} | exec, set-edit |
-| POST | /sessions/{sid}/swaps | swap |
-| POST | /sessions/{sid}/pain-reports | pain |
-| POST | /sessions/{sid}/finish | finish |
-| GET · PATCH | /sessions/{sid} | session, finish |
-| GET | /exercises · /exercises/{id} · /exercises/{id}/substitutes | library, exercise, swap |
-| GET | /profiles/{id}/exercises/{eid}/stats | exercise |
-| GET · POST | /profiles/{id}/coach/messages | coach |
-| GET | /profiles/{id}/nutrition/days/{date} · /nutrition/weeks/{week} | alimentacao, meal-week |
-| POST · DELETE | /profiles/{id}/nutrition/entries · /nutrition/entries/{id} | meal-add, alimentacao |
-| GET | /foods · /profiles/{id}/foods/frequent | meal-add |
-| GET | /profiles/{id}/progress/summary · /progress/loads · /progress/muscles | progresso |
-| GET | /profiles/{id}/records · /sessions · /sessions/calendar | progresso, records, history |
-| GET · PUT | /profiles/{id}/notification-settings | notifications |
-| POST · DELETE | /push/subscriptions · /push/rest-timer | perm-notif, rest |
-| GET · POST · DELETE | /invites · /invites/{code}/accept | invite |
-| POST · GET | /me/exports · /me/exports/{id} | data-export |
-| GET | /legal/{doc} | legal |
-| GET · POST | /billing/plans · /billing/checkout · /billing/webhook | paywall |
-| GET | /sync | todas (cache offline) |
+Gerada de `contracts/openapi.json` (`npm run contracts` em `api/`). Rotas de perfil exigem que a conta do token acesse o perfil.
+
+| Área | Método | Rota | Acesso |
+| --- | --- | --- | --- |
+| auth | POST | `/auth/apple` | pública |
+| auth | POST | `/auth/google` | pública |
+| auth | POST | `/auth/login` | pública |
+| auth | POST | `/auth/logout` | token |
+| auth | POST | `/auth/password/forgot` | pública |
+| auth | POST | `/auth/password/reset` | pública |
+| auth | POST | `/auth/refresh` | pública |
+| auth | POST | `/auth/signup` | pública |
+| conta | GET | `/legal/{doc}` | pública |
+| conta | DELETE | `/me` | token |
+| conta | GET | `/me` | token |
+| conta | POST | `/me/consents` | token |
+| conta | POST | `/me/exports` | token |
+| conta | GET | `/me/exports/{id}` | token |
+| conta | GET | `/me/exports/{id}/download` | pública |
+| conta | POST | `/support/tickets` | token |
+| perfis | GET | `/profiles` | token |
+| perfis | POST | `/profiles` | token |
+| perfis | DELETE | `/profiles/{id}` | token |
+| perfis | GET | `/profiles/{id}` | token |
+| perfis | PATCH | `/profiles/{id}` | token |
+| perfis | GET | `/profiles/{id}/anamnesis` | token |
+| perfis | PUT | `/profiles/{id}/anamnesis` | token |
+| perfis | POST | `/profiles/{id}/consents/health` | token |
+| notificações | GET | `/profiles/{id}/notification-settings` | token |
+| notificações | PUT | `/profiles/{id}/notification-settings` | token |
+| notificações | POST | `/push/rest-timer` | token |
+| notificações | DELETE | `/push/rest-timer/{id}` | token |
+| notificações | DELETE | `/push/subscriptions` | token |
+| notificações | POST | `/push/subscriptions` | token |
+| notificações | GET | `/push/vapid-key` | pública |
+| catálogo | GET | `/exercises` | pública |
+| catálogo | GET | `/exercises/{id}` | pública |
+| catálogo | GET | `/exercises/{id}/substitutes` | token |
+| catálogo | GET | `/profiles/{id}/exercises/{eid}/stats` | token |
+| plano | GET | `/jobs/{id}` | token |
+| plano | GET | `/jobs/{id}/events` | token |
+| plano | GET | `/plan-workouts/{id}` | token |
+| plano | PUT | `/plan-workouts/{id}/exercises` | token |
+| plano | POST | `/plans/{id}/restore` | token |
+| plano | GET | `/profiles/{id}/plans/current` | token |
+| plano | POST | `/profiles/{id}/plans/generate` | token |
+| treino | POST | `/profiles/{id}/sessions` | token |
+| treino | PUT | `/profiles/{id}/sessions/{sid}` | token |
+| treino | GET | `/sessions/{sid}` | token |
+| treino | PATCH | `/sessions/{sid}` | token |
+| treino | POST | `/sessions/{sid}/finish` | token |
+| treino | POST | `/sessions/{sid}/pain-reports` | token |
+| treino | DELETE | `/sessions/{sid}/sets/{setId}` | token |
+| treino | PUT | `/sessions/{sid}/sets/{setId}` | token |
+| treino | POST | `/sessions/{sid}/swaps` | token |
+| hoje | GET | `/profiles/{id}/today` | token |
+| progresso | GET | `/profiles/{id}/progress/loads` | token |
+| progresso | GET | `/profiles/{id}/progress/muscles` | token |
+| progresso | GET | `/profiles/{id}/progress/summary` | token |
+| progresso | GET | `/profiles/{id}/records` | token |
+| progresso | GET | `/profiles/{id}/sessions` | token |
+| progresso | GET | `/profiles/{id}/sessions/calendar` | token |
+| alimentação | GET | `/foods` | pública |
+| alimentação | GET | `/foods/{id}` | pública |
+| alimentação | DELETE | `/nutrition/entries/{eid}` | token |
+| alimentação | GET | `/profiles/{id}/foods/frequent` | token |
+| alimentação | GET | `/profiles/{id}/nutrition/days/{date}` | token |
+| alimentação | POST | `/profiles/{id}/nutrition/entries` | token |
+| alimentação | PUT | `/profiles/{id}/nutrition/entries/{eid}` | token |
+| alimentação | GET | `/profiles/{id}/nutrition/goal` | token |
+| alimentação | PUT | `/profiles/{id}/nutrition/goal` | token |
+| alimentação | GET | `/profiles/{id}/nutrition/weeks/{week}` | token |
+| personal | GET | `/profiles/{id}/coach/messages` | token |
+| personal | POST | `/profiles/{id}/coach/messages` | token |
+| família | GET | `/invites` | token |
+| família | POST | `/invites` | token |
+| família | POST | `/invites/{code}/accept` | token |
+| família | DELETE | `/invites/{id}` | token |
+| assinatura | POST | `/billing/cancel` | token |
+| assinatura | POST | `/billing/checkout` | token |
+| assinatura | GET | `/billing/plans` | pública |
+| sync | GET | `/sync` | token |

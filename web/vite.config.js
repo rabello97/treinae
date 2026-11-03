@@ -45,6 +45,8 @@ export default defineConfig(({ mode }) => ({
             globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2,webmanifest}'],
             navigateFallback: 'index.html',
             cleanupOutdatedCaches: true,
+            // push e clique na notificação
+            importScripts: ['push-sw.js'],
           },
           devOptions: { enabled: false },
         }),

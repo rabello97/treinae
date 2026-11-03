@@ -7,11 +7,40 @@ on:
   pull_request:
     paths: ['api/**', 'contracts/**', '.github/workflows/api.yml']
 
+defaults:
+  run:
+    working-directory: api
+
 jobs:
-  check:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: treinae
+          POSTGRES_PASSWORD: treinae
+          POSTGRES_DB: treinae_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U treinae" --health-interval 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://treinae:treinae@localhost:5432/treinae_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  docker:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Ainda não há backend. Quando a stack for escolhida, troque este passo
-      # pelos passos de build e teste (ex.: setup-java + ./mvnw verify).
-      - run: echo "API ainda não iniciada"
+      - run: docker build -t treinae-api ./

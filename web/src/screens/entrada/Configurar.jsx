@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNav, useScreen } from '../../nav/nav';
-import { useStore, QS } from '../../store';
+import { useStore, QS, LIVE } from '../../store';
+import * as live from '../../api/live';
+import { subscribePush } from '../../api/push';
 import { Screen, Btn, Tap, Avatar, Chip, Stepper, Seg, Bar, Empty, ExArt } from '../../ui/kit';
 import PalettePicker from '../../ui/PalettePicker';
 import Icon from '../../ui/Icon';
@@ -26,14 +28,29 @@ export function NewProfile({ first, from }) {
     applyTheme({ paletteId: active?.palette, mode: s.settings.mode });
   }, []);
   const ok = name.trim().length >= 2;
-  const create = () => {
+  const [busy, setBusy] = useState(false);
+  const { showToast } = useStore();
+  const create = async () => {
+    if (LIVE) {
+      setBusy(true);
+      try {
+        // no primeiro perfil quem aceitou os termos é a própria pessoa; nos outros, ela aceita na tela seguinte
+        const p = live.mapProfile(await live.post('/profiles', { name: name.trim(), palette, health_consent: !!(first && s.consent?.health), tz: Intl.DateTimeFormat().resolvedOptions().timeZone }));
+        act.upsertProfile(p); act.switchProfile(p.id); haptics.success();
+        nav.push(p.healthConsent ? 'anamnese' : 'health-consent', { step: 0, from, id: p.id });
+      } catch (e) {
+        if (e?.code === 'plan_limit') nav.openCover('paywall', { reason: 'familia' });
+        else showToast(e?.status === 0 ? 'Sem conexão. Tente de novo.' : 'Não deu para criar o perfil.', { icon: 'alert' });
+      } finally { setBusy(false); }
+      return;
+    }
     const id = act.addProfile({ name: name.trim(), palette, owner: !!first });
     act.switchProfile(id);
     haptics.success();
     nav.push('anamnese', { step: 0, from });
   };
   return (
-    <Screen title={first ? 'Seu perfil' : 'Novo perfil'} footer={<Btn full disabled={!ok} onClick={create}>Continuar</Btn>}>
+    <Screen title={first ? 'Seu perfil' : 'Novo perfil'} footer={<Btn full disabled={!ok || busy} onClick={create}>{busy ? 'Aguarde…' : 'Continuar'}</Btn>}>
       <div className="col center gap-m" style={{ paddingTop: '1rem' }}>
         <motion.div layout transition={springOr(SPRING.default)}><Avatar profile={{ name: name || '?', palette }} size={96} /></motion.div>
         <div className="pad" style={{ width: '100%' }}>
@@ -84,7 +101,7 @@ export function Anamnese({ step: initialStep = 0, redo, from }) {
   const [step, setStep] = useState(initialStep);
   const [dir, setDir] = useState(1);
   const [a, setA] = useState({
-    goal: redo ? profile.goal : null, exp: null, age: 32, sex: null, height: 175, weight: 78,
+    goal: redo ? profile.goal : null, exp: null, birth: '', sex: null, height: 175, weight: 78,
     days: profile.days || 4, minutes: profile.minutes || 60, place: profile.place || null, equip: [],
     limits: [], notes: '', parq: [null, null, null, null, null],
   });
@@ -96,17 +113,44 @@ export function Anamnese({ step: initialStep = 0, redo, from }) {
     return { ...x, [k]: arr };
   });
 
+  const age = a.birth ? ageOf(a.birth) : null;
   const valid = [
-    !!a.goal, !!a.exp, !!a.sex && a.age >= 13, true,
+    !!a.goal, !!a.exp, !!a.sex && age != null && age >= 18 && age <= 110, true,
     !!a.place && (a.place === 'academia' || a.equip.length > 0),
     a.limits.length > 0, a.parq.every((x) => x !== null),
   ][step];
   const anyYes = a.parq.some((x) => x === true);
 
-  const next = () => {
+  const { showToast } = useStore();
+  const [sending, setSending] = useState(false);
+  const body = () => ({
+    goal: live.GOAL_KEY[a.goal], experience: live.EXP_KEY[a.exp], sex: live.SEX_KEY[a.sex], birth_date: a.birth || undefined,
+    height_cm: a.height, weight_kg: a.weight, days_per_week: a.days, minutes_per_session: a.minutes, place: a.place || undefined,
+    home_equipment: a.equip.map((e) => live.EQUIP_KEY[e]).filter(Boolean), limitations: a.limits.map((l) => live.LIMIT_KEY[l]).filter(Boolean),
+    limitations_notes: a.notes || undefined, parq: a.parq.every((x) => x !== null) ? a.parq : undefined,
+  });
+  const next = async () => {
     haptics.tap();
-    if (step < STEPS - 1) { setDir(1); setStep(step + 1); return; }
-    // No app: enviar a anamnese para a API que gera o plano.
+    if (step < STEPS - 1) {
+      // rascunho salvo a cada passo para retomar depois (sem travar se estiver offline)
+      if (LIVE) { const b = body(); Object.keys(b).forEach((k) => b[k] === undefined && delete b[k]); live.put(`/profiles/${profile.id}/anamnesis`, b).catch(() => {}); }
+      setDir(1); setStep(step + 1); return;
+    }
+    if (LIVE) {
+      setSending(true);
+      try {
+        const r = await live.put(`/profiles/${profile.id}/anamnesis`, body());
+        act.upsertProfile(live.mapProfile(r.profile));
+      } catch (e) {
+        setSending(false);
+        showToast(e?.code === 'min_age' ? 'Nesta versão o Treinaê é só para maiores de 18 anos.' : 'Sem conexão. Suas respostas estão aqui; tente de novo.', { icon: 'alert' });
+        return;
+      }
+      setSending(false);
+      if (redo || from) nav.push('generating', { redo: true, from });
+      else goAfterAnamnese(nav, from);
+      return;
+    }
     const level = ['Nunca treinei', 'Menos de 6 meses'].includes(a.exp) ? 'Iniciante' : a.exp === 'Mais de 2 anos' ? 'Avançado' : 'Intermediário';
     act.updateProfile(profile.id, { goal: a.goal, days: a.days, minutes: a.minutes, place: a.place === 'ambos' ? 'academia' : a.place, level });
     if (redo || from) nav.push('generating', { redo: true, from });
@@ -121,7 +165,7 @@ export function Anamnese({ step: initialStep = 0, redo, from }) {
     <Screen
       left={(step > 0 || canBack) ? <Tap className="nav-btn icon-only" onClick={back} aria-label="Voltar"><Icon name="back" size={20} /></Tap> : null}
       right={<span className="t-cap tnum" style={{ padding: '0 .75rem' }}>{step + 1}/{STEPS}</span>}
-      footer={<Btn full disabled={!valid} onClick={next}>{step === STEPS - 1 ? (redo ? 'Gerar novo plano' : 'Continuar') : 'Continuar'}</Btn>}
+      footer={<Btn full disabled={!valid || sending} onClick={next}>{sending ? 'Aguarde…' : step === STEPS - 1 ? (redo ? 'Gerar novo plano' : 'Continuar') : 'Continuar'}</Btn>}
     >
       <div className="pad" style={{ position: 'absolute', top: 'calc(var(--sat) + 1.1rem)', left: '3.5rem', right: '3.5rem', zIndex: 31 }}>
         <div className="progress-steps" aria-label={`Passo ${step + 1} de ${STEPS}`}>
@@ -142,12 +186,15 @@ export function Anamnese({ step: initialStep = 0, redo, from }) {
             {step === 2 && (
               <div className="col gap-l">
                 <div className="field"><label>Sexo</label><Seg options={['Feminino', 'Masculino', 'Prefiro não dizer']} value={a.sex} onChange={(v) => set('sex', v)} label="Sexo" /></div>
-                <div className="field"><label>Idade</label><Stepper value={a.age} min={13} max={100} onChange={(v) => set('age', v)} format={(v) => `${v} anos`} label="Idade" /></div>
+                <div className="field"><label htmlFor="bd">Data de nascimento</label>
+                  <input id="bd" className={`input ${age != null && age < 18 ? 'err' : ''}`} type="date" value={a.birth} max={new Date().toISOString().slice(0, 10)} onChange={(e) => set('birth', e.target.value)} />
+                  {age != null && age < 18 && <span className="hint err">Nesta versão o app é só para maiores de 18 anos.</span>}
+                </div>
                 <div className="row gap-s">
                   <div className="field grow"><label>Altura</label><Stepper value={a.height} min={120} max={230} onChange={(v) => set('height', v)} format={(v) => `${v} cm`} label="Altura" /></div>
                   <div className="field grow"><label>Peso</label><Stepper value={a.weight} min={30} max={250} step={0.5} onChange={(v) => set('weight', v)} format={(v) => `${v.toLocaleString('pt-BR')} kg`} label="Peso" /></div>
                 </div>
-                <p className="t-cap" style={{ margin: 0 }}>O app é para maiores de 13 anos. Menores de 18 devem treinar com acompanhamento de um adulto.</p>
+                <p className="t-cap" style={{ margin: 0 }}>Usamos a data, e não a idade, para a meta de calorias não ficar desatualizada.</p>
               </div>
             )}
             {step === 3 && (
@@ -215,6 +262,13 @@ export function Anamnese({ step: initialStep = 0, redo, from }) {
       </AnimatePresence>
     </Screen>
   );
+}
+
+function ageOf(iso) {
+  const [y, m, d] = iso.split('-').map(Number), t = new Date();
+  let a = t.getFullYear() - y;
+  if (t.getMonth() + 1 < m || (t.getMonth() + 1 === m && t.getDate() < d)) a--;
+  return a;
 }
 
 function Opt({ on, icon, title, sub, onClick, radio }) {
@@ -298,7 +352,12 @@ export function PermNotif({ from }) {
   const nav = useNav();
   const { act } = useStore();
   const next = () => goAfterAnamnese(nav, from, 'perm-notif');
-  const ask = async () => { const res = await askNotifications(); act.settings({ permNotif: res }); if (res === 'granted') haptics.success(); next(); };
+  const { profile } = useStore();
+  const ask = async () => {
+    const res = await askNotifications(); act.settings({ permNotif: res });
+    if (res === 'granted') { haptics.success(); if (LIVE && profile) subscribePush(profile.id); }
+    next();
+  };
   return (
     <PermLayout
       art={
@@ -337,12 +396,46 @@ function PermLayout({ art, title, text, list, note = 'Você pode mudar isso a qu
 
 // ---------------- Gerando o plano ----------------
 const GEN_STEPS = ['Lendo seu objetivo e sua rotina', 'Escolhendo exercícios com o que você tem', 'Evitando o que força suas limitações', 'Dividindo em treinos na semana', 'Definindo cargas iniciais'];
+const STEP_INDEX = { 'Lendo seu objetivo': 1, 'Escolhendo exercícios': 2, 'Ajustando cargas': 4, Pronto: 5 };
 export function Generating({ redo, from }) {
   const nav = useNav();
-  const { profile, showToast } = useStore();
+  const { profile, showToast, act } = useStore();
   const [k, setK] = useState(0);
   const [failed, setFailed] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  const runLive = async (fallback = false, force = false) => {
+    setFailed(false); setK(0);
+    try {
+      const { job_id } = await live.post(`/profiles/${profile.id}/plans/generate${fallback ? '?fallback=template' : force ? '?force=true' : ''}`);
+      for (let i = 0; i < 120 && alive.current; i++) {
+        const j = await live.get(`/jobs/${job_id}`);
+        setK((cur) => Math.max(cur, STEP_INDEX[j.step] ?? cur, Math.min(3, Math.floor(i / 2))));
+        if (j.status === 'done') {
+          act.updateProfile(profile.id, { hasPlan: true });
+          await act.loadProfile(profile.id, true);
+          setK(GEN_STEPS.length); haptics.success();
+          setTimeout(() => {
+            if (redo) { nav.popToRoot(); showToast(from ? `Perfil de ${profile.name} pronto` : 'Plano atualizado pelo personal', { icon: 'sparkle' }); }
+            else nav.replace('plan-ready', { basic: fallback });
+          }, 500);
+          return;
+        }
+        if (j.status === 'failed') break;
+        await new Promise((r) => setTimeout(r, 700));
+      }
+      if (alive.current) { setFailed(true); haptics.warning(); }
+    } catch (e) {
+      if (e?.code === 'plan_edited') {
+        const ok = await nav.confirm({ title: 'Substituir seu plano editado?', message: 'Você mudou exercícios à mão. O plano novo substitui essas mudanças.', confirm: 'Gerar novo plano', destructive: true });
+        if (ok) return runLive(false, true);
+        nav.pop(); return;
+      }
+      setFailed(true); haptics.warning();
+    }
+  };
   const run = () => {
+    if (LIVE) { runLive(); return null; }
     setFailed(false); setK(0);
     let i = 0;
     const t = setInterval(() => {
@@ -359,7 +452,7 @@ export function Generating({ redo, from }) {
     }, 650);
     return t;
   };
-  useEffect(() => { const t = run(); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = run(); return () => t && clearInterval(t); }, []);
   return (
     <div className="screen">
       <div className="glow-bg" />
@@ -367,7 +460,7 @@ export function Generating({ redo, from }) {
         <div className="col center" style={{ flex: 1, padding: '0 1rem' }}>
           <Empty warn icon="alert" title="Não deu para montar seu plano agora"
             text="O personal ficou sem resposta. Seus dados estão salvos — é só tentar de novo."
-            action={<div className="col gap-s" style={{ width: 260 }}><Btn full onClick={run}>Tentar de novo</Btn><Btn kind="ghost" full onClick={() => nav.replace('plan-ready', { basic: true })}>Usar um plano básico por enquanto</Btn></div>} />
+            action={<div className="col gap-s" style={{ width: 260 }}><Btn full onClick={run}>Tentar de novo</Btn><Btn kind="ghost" full onClick={() => (LIVE ? runLive(true) : nav.replace('plan-ready', { basic: true }))}>Usar um plano básico por enquanto</Btn></div>} />
         </div>
       ) : (
         <div className="col" style={{ flex: 1, justifyContent: 'center', padding: '0 1.5rem', gap: '2rem' }}>
@@ -419,7 +512,7 @@ export function PlanReady({ basic }) {
       <div className="section">
         <div className="card note-card">
           <span className="ai-badge"><Icon name="sparkle" size={18} /></span>
-          <span className="t-sub">Começamos com cargas conservadoras. A cada treino eu ajusto pelo que você realmente fez — sem chute.</span>
+          <span className="t-sub">{s.planMeta?.coachNote || 'Começamos com cargas conservadoras. A cada treino eu ajusto pelo que você realmente fez — sem chute.'}</span>
         </div>
       </div>
       <div className="section">

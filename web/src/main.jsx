@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import './styles.css';
-import { StoreProvider, QS } from './store';
+import { StoreProvider, QS, LIVE } from './store';
+import { session } from './api/client';
 import { NavProvider } from './nav/nav';
 import { load } from './lib/storage';
 import App from './App';
@@ -25,7 +26,20 @@ const SHEET_OVER_EXEC = ['swap', 'rest', 'coach', 'pain'];
 let e = 0;
 const mk = (name, params = {}) => ({ key: `qs-${name}-${++e}`, name, params });
 
+// links que chegam por e-mail ou convite no modo real
+const hash = location.hash.slice(1);
+const invite = /^convite-([A-Z0-9-]+)$/i.exec(hash)?.[1];
+const resetToken = /^redefinir-senha\?token=([\w-]+)/.exec(hash)?.[1];
+if (invite) { try { sessionStorage.setItem('treinae-invite', invite.toUpperCase()); } catch { /* ok */ } }
+
 function initialNav() {
+  if (LIVE) {
+    if (resetToken) return { root: 'entrada', entrada: [{ name: 'reset-password', params: { token: resetToken } }] };
+    const saved = load();
+    const tab = ['hoje', 'treinos', 'alimentacao', 'progresso'].includes(hash) ? hash : undefined;
+    if (session.get() && saved?.onboarded && !invite) return { root: 'app', tab, ...(hash === 'data-export' ? { covers: [{ name: 'conta' }], stacks: { conta: [mk('perfil'), mk('data-export')] } } : {}) };
+    return { root: 'entrada', entrada: ['splash'] };
+  }
   const t = QS.tela;
   const saved = load();
   if (!t) return saved?.onboarded ? { root: 'app' } : { root: 'entrada', entrada: ['splash'] };
@@ -47,7 +61,7 @@ function initialNav() {
 }
 
 // trocar o #tela recarrega na tela pedida (prévia compartilhável)
-addEventListener('hashchange', () => location.reload());
+if (!LIVE) addEventListener('hashchange', () => location.reload());
 
 createRoot(document.getElementById('root')).render(
   <StoreProvider>

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
 import { useNav } from '../../nav/nav';
-import { useStore } from '../../store';
+import { useStore, LIVE } from '../../store';
+import * as live from '../../api/live';
 import { Cover } from '../../ui/Overlay';
 import { Btn, Tap } from '../../ui/kit';
 import Icon from '../../ui/Icon';
@@ -28,8 +29,16 @@ export default function PaywallCover({ entryKey, reason }) {
   const [plan, setPlan] = useState(reason === 'familia' ? 'familia' : 'anual');
   const [busy, setBusy] = useState(false);
   const sel = PLANS.find((p) => p.id === plan);
-  const buy = (close) => {
+  const buy = async (close) => {
     setBusy(true);
+    if (LIVE) {
+      try {
+        const r = await live.post('/billing/checkout', { plan_id: plan });
+        if (r.url) { location.href = r.url; return; } // checkout do gateway
+        await act.reloadAll(); haptics.success(); close(0); showToast('Premium ativado. 7 dias grátis começam hoje.', { icon: 'star' });
+      } catch (e) { setBusy(false); showToast(e?.code === 'billing_not_configured' ? 'Assinatura ainda não disponível.' : 'Não deu certo agora. Tente de novo.', { icon: 'alert' }); }
+      return;
+    }
     setTimeout(() => { act.set({ premium: sel.kind }); haptics.success(); close(0); showToast('Premium ativado. 7 dias grátis começam hoje.', { icon: 'star' }); }, 1100);
   };
   return (

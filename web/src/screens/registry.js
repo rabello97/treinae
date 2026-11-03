@@ -7,7 +7,7 @@ import Workout from './treino/Workout';
 import ExecCover from './treino/Exec';
 import FinishCover from './treino/Finish';
 import { RestSheet, SwapSheet, CoachSheet, PainSheet, SetEditSheet } from './treino/Sheets';
-import { Splash, Welcome, Auth, AuthEmail, Forgot, Consent, Who } from './entrada/Inicio';
+import { Splash, Welcome, Auth, AuthEmail, Forgot, Consent, Who, HealthConsent, ResetPassword, InviteAccept } from './entrada/Inicio';
 import { NewProfile, Anamnese, Install, InstallApp, PermNotif, Generating, PlanReady } from './entrada/Configurar';
 import ContaCover, { Perfil, Family, Invite, EditProfile, Appearance, Notifications, Units, DataExport, Help, Legal, LegalCover, About, Account, DeleteAccount } from './conta/Conta';
 import PaywallCover from './conta/Paywall';
@@ -16,6 +16,7 @@ import PaywallCover from './conta/Paywall';
 export const SCREENS = {
   // entrada
   splash: Splash, welcome: Welcome, auth: Auth, 'auth-email': AuthEmail, forgot: Forgot, consent: Consent, who: Who,
+  'health-consent': HealthConsent, 'reset-password': ResetPassword, 'invite-accept': InviteAccept,
   'new-profile': NewProfile, anamnese: Anamnese, install: Install, 'perm-notif': PermNotif, generating: Generating, 'plan-ready': PlanReady,
   // abas
   hoje: Hoje, treinos: Treinos, alimentacao: Alimentacao, progresso: Progresso,

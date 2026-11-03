@@ -1,5 +1,6 @@
 import { useNav } from '../../nav/nav';
-import { useStore, workoutStats, mealTotals, QS } from '../../store';
+import { useStore, workoutStats, mealTotals, QS, LIVE } from '../../store';
+import { useRemote } from '../../api/remote';
 import { Screen, Avatar, Btn, Tap, ExArt, Ring, Bar, OfflineBanner, Sk, Empty, Chip } from '../../ui/kit';
 import Icon from '../../ui/Icon';
 import { exById } from '../../data/exercises';
@@ -17,9 +18,15 @@ export default function Hoje() {
   const nav = useNav();
   const { s, act, profile } = useStore();
   const now = new Date();
-  const loading = QS.estado === 'carregando';
-  const empty = QS.estado === 'vazio';
-  const today = s.plan[0];
+  const remote = useRemote(LIVE && profile ? `/profiles/${profile.id}/today` : null, null);
+  const t = remote.data;
+  const loading = QS.estado === 'carregando' || (LIVE && remote.loading && !s.plan.length);
+  const noPlan = LIVE && !s.plan.length && !loading;
+  // modo real: o servidor decide o treino do dia pela rotação A→B→C→D e pelos dias escolhidos
+  const restDay = LIVE && t && !t.today_workout;
+  const todayCode = LIVE ? (t?.today_workout?.code || t?.next_workout?.code) : null;
+  const today = (LIVE ? s.plan.find((x) => x.id === todayCode) : null) || s.plan[0];
+  const empty = QS.estado === 'vazio' || (LIVE && t && !t.has_history && !restDay);
   const w = s.workout;
   const st = workoutStats(w);
   const totals = mealTotals(s.meals);
@@ -30,6 +37,11 @@ export default function Hoje() {
   const todayIdx = (now.getDay() + 6) % 7;
 
   const start = () => { act.startWorkout(today.id); nav.openCover('exec'); };
+  const weekDays = LIVE && t ? t.week.days : null;
+  const streak = LIVE && t ? t.streak_days : profile?.streak;
+  const lvl = LIVE && t ? t.level : null;
+  const note = LIVE ? (t?.coach_note || s.planMeta?.coachNote) : 'Hoje o foco é peito. Subi 2,5 kg no supino reto porque você fechou todas as repetições na semana passada.';
+  const nextLabel = LIVE ? (t?.next_workout ? `${t.next_workout.weekday} · Treino ${t.next_workout.code}` : '—') : 'Qui · Treino C';
 
   return (
     <Screen
@@ -41,7 +53,14 @@ export default function Hoje() {
     >
       <OfflineBanner />
 
-      {loading ? <HojeSkeleton /> : empty ? (
+      {loading ? <HojeSkeleton /> : noPlan ? (
+        <div className="section">
+          <div className="card hero-card">
+            <div className="glow" />
+            <Empty icon="sparkle" title="Vamos montar seu plano" text="Leva 2 minutos: objetivo, rotina e o que você tem à mão." action={<Btn onClick={() => nav.push(profile?.goal ? 'generating' : 'anamnese', { step: 0, redo: true })} icon="sparkle">Montar meu plano</Btn>} />
+          </div>
+        </div>
+      ) : empty ? (
         <div className="section">
           <div className="card hero-card">
             <div className="glow" />
@@ -57,7 +76,7 @@ export default function Hoje() {
             <div className="card hero-card">
               <div className="glow" />
               <div className="row between">
-                <span className="t-over acc-t">Treino de hoje · {today.id}</span>
+                <span className="t-over acc-t">{restDay ? `${t.week.days.some((d) => d.date === t.date && d.status === 'done') ? 'Feito hoje' : 'Hoje é descanso'} · próximo: ${today.id}` : `Treino de hoje · ${today.id}`}</span>
                 <Chip sm>~{today.minutes} min</Chip>
               </div>
               <h2 className="t-title" style={{ margin: '.5rem 0 .25rem' }}>{today.name}</h2>
@@ -86,7 +105,7 @@ export default function Hoje() {
               <span className="ai-badge"><Icon name="sparkle" size={18} /></span>
               <span className="col grow" style={{ gap: 4 }}>
                 <span className="t-h3">Do seu personal</span>
-                <span className="t-sub">Hoje o foco é peito. Subi 2,5 kg no supino reto porque você fechou todas as repetições na semana passada.</span>
+                <span className="t-sub">{note || 'Pergunte sobre execução, cargas ou o plano da semana.'}</span>
                 <span className="t-cap acc-t" style={{ fontWeight: 600, marginTop: 2 }}>Perguntar algo</span>
               </span>
             </Tap>
@@ -94,12 +113,13 @@ export default function Hoje() {
 
           {/* Semana */}
           <div className="section">
-            <div className="section-h"><span className="t-h2">Esta semana</span><span className="t-cap tnum">1 de {profile.days} treinos</span></div>
+            <div className="section-h"><span className="t-h2">Esta semana</span><span className="t-cap tnum">{LIVE && t ? t.week.done : 1} de {profile.days} treinos</span></div>
             <div className="card">
               <div className="week">
                 {Array.from({ length: 7 }, (_, i) => {
                   const d = new Date(monday); d.setDate(monday.getDate() + i);
-                  const cls = i === todayIdx ? 'today' : i < todayIdx && planned.includes(i) ? 'done' : planned.includes(i) || i === 3 ? 'planned' : '';
+                  const st = weekDays?.[i]?.status;
+                  const cls = weekDays ? (st === 'done' ? 'done' : st === 'today' ? 'today' : st === 'planned' ? 'planned' : '') : i === todayIdx ? 'today' : i < todayIdx && planned.includes(i) ? 'done' : planned.includes(i) || i === 3 ? 'planned' : '';
                   return (
                     <div key={i} className={`wd ${cls}`}>
                       <span className="wl">{WD[d.getDay()]}</span>
@@ -109,8 +129,8 @@ export default function Hoje() {
                 })}
               </div>
               <div className="row mt-m" style={{ gap: '1.25rem' }}>
-                <span className="row gap-xs t-cap"><Icon name="flame" size={16} className="acc-t" /> <b className="tnum" style={{ color: 'var(--tx)' }}>{profile.streak} dias</b> seguidos</span>
-                <span className="row gap-xs t-cap"><Icon name="calendar" size={16} /> Próximo: Qui · Treino C</span>
+                <span className="row gap-xs t-cap"><Icon name="flame" size={16} className="acc-t" /> <b className="tnum" style={{ color: 'var(--tx)' }}>{streak} {streak === 1 ? 'dia' : 'dias'}</b> seguidos</span>
+                <span className="row gap-xs t-cap"><Icon name="calendar" size={16} /> Próximo: {nextLabel}</span>
               </div>
             </div>
           </div>
@@ -119,9 +139,9 @@ export default function Hoje() {
           <div className="section">
             <div className="stat-grid">
               <Tap className="stat" soft style={{ textAlign: 'left' }} onClick={() => nav.setTab('progresso')}>
-                <Ring size={46} stroke={6} value={0.7}><Icon name="star" size={16} /></Ring>
-                <span className="t-h3 mt-s">{profile.level}</span>
-                <span className="t-cap">Faltam 6 treinos para Avançado</span>
+                <Ring size={46} stroke={6} value={lvl ? lvl.progress : 0.7}><Icon name="star" size={16} /></Ring>
+                <span className="t-h3 mt-s">{lvl ? lvl.name : profile.level}</span>
+                <span className="t-cap">{lvl ? (lvl.key === 'avancado' ? 'Nível máximo' : `Faltam ${lvl.workouts_to_next} treinos para ${lvl.key === 'iniciante' ? 'Intermediário' : 'Avançado'}`) : 'Faltam 6 treinos para Avançado'}</span>
               </Tap>
               <Tap className="stat" soft style={{ textAlign: 'left' }} onClick={() => nav.setTab('alimentacao')}>
                 <span className="row between"><Icon name="food" size={20} className="acc-t" /><span className="t-cap tnum">{Math.round((totals.kcal / s.kcalGoal) * 100)}%</span></span>

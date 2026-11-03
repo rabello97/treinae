@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { useNav } from '../../nav/nav';
-import { useStore, workoutStats, exName } from '../../store';
+import { useStore, workoutStats, exName, LIVE } from '../../store';
+import * as live from '../../api/live';
 import { Cover } from '../../ui/Overlay';
 import { Btn, Seg, CountUp } from '../../ui/kit';
 import Icon from '../../ui/Icon';
@@ -37,20 +38,33 @@ export default function FinishCover({ entryKey }) {
   const st = w ? workoutStats(w) : { done: 19, total: 19, vol: 5991 };
   const secs = w ? Math.max(60, Math.floor((Date.now() - w.startedAt) / 1000)) : 2892;
   const [feel, setFeel] = useState('ok');
+  // modo real: o servidor fecha a sessão e devolve recordes, sequência e nível (mesma regra para todos os aparelhos)
+  const [summary, setSummary] = useState(null);
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!LIVE || !w?.sessionId || sent.current) return;
+    sent.current = true;
+    live.finishSession(w.sessionId).then(setSummary).catch(() => {});
+  }, []);
 
-  // recordes: séries feitas com carga acima da última vez
-  const records = (w?.exercises || plan.exercises).map((e) => {
+  // recordes: no modo real vêm do servidor; offline (ou demo) uma estimativa local
+  const localRecords = (w?.exercises || plan.exercises).map((e) => {
     const lastKg = parseFloat(String(e.last).replace(',', '.')) || 0;
     const best = Math.max(0, ...e.sets.filter((x) => !w || x.done).map((x) => x.kg || 0));
     return best > lastKg && lastKg > 0 ? { ex: e.ex, best, diff: +(best - lastKg).toFixed(1) } : null;
   }).filter(Boolean);
+  const records = summary ? summary.records.map((r) => ({ ex: r.exercise_id, best: r.kg, diff: r.delta_kg ?? 0 })) : localRecords;
 
-  useEffect(() => { const t = setTimeout(() => (records.length ? haptics.record() : haptics.success()), 350); return () => clearTimeout(t); }, []);
+  useEffect(() => { const t = setTimeout(() => (records.length ? haptics.record() : haptics.success()), 350); return () => clearTimeout(t); }, [summary]);
 
   const save = (close) => {
+    const sid = w?.sessionId;
+    if (LIVE && sid) { if (feel !== 'ok' || summary) live.setFeel(sid, feel); act.loadProfile(profile.id); }
     act.endWorkout();
     close(0, () => { nav.popToRoot('hoje'); });
-    showToast(`Treino salvo · sequência de ${profile.streak + 1} dias`, { icon: 'flame' });
+    const streak = summary?.streak_days ?? profile.streak + 1;
+    if (summary?.level_up) showToast(`Você subiu de nível! Agora é ${summary.level_up.to === 'avancado' ? 'Avançado' : 'Intermediário'}`, { icon: 'star' });
+    else showToast(`Treino salvo · sequência de ${streak} ${streak === 1 ? 'dia' : 'dias'}`, { icon: 'flame' });
   };
 
   return (

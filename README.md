@@ -17,7 +17,7 @@ App de treino e alimentação para a família, com um **personal de IA** que mon
 ```
 treinae/
 ├── web/          # front-end PWA (React + Vite + Motion)
-├── api/          # backend
+├── api/          # backend (Node + TypeScript, Fastify, Drizzle, Postgres)
 ├── contracts/    # contrato da API (OpenAPI) e JSON Schema do plano gerado pela IA
 ├── docs/         # especificação do backend e decisões
 ├── infra/        # docker-compose e deploy
@@ -40,16 +40,24 @@ Para abrir qualquer tela direto, use `#nome-da-tela` na URL (ex.: `#exec`, `#hoj
 
 ### Backend
 
-Ainda não iniciado. A especificação completa — tela a tela, endpoints, modelo de dados, contrato da IA e regras de negócio — está em [`docs/BACKEND.md`](docs/BACKEND.md).
+```bash
+docker compose -f infra/docker-compose.yml up -d   # Postgres + API em http://localhost:3000
+cd web && cp .env.example .env.local && npm run dev  # front ligado na API
+```
+
+Sem `VITE_API_URL` o front roda em **modo demonstração** (dados de exemplo e links de revisão `#tela`). Detalhes da API em [`api/README.md`](api/README.md); especificação em [`docs/BACKEND.md`](docs/BACKEND.md); deploy em [`infra/README.md`](infra/README.md).
 
 ## Status
 
 | Parte | Situação |
 | --- | --- |
-| Front-end (53 telas, dados mock) | ✅ pronto |
-| Especificação do backend | ✅ pronta |
-| Contrato OpenAPI | ⏳ a fazer |
-| Backend | ⏳ a fazer |
+| Front-end (56 telas, modo real e demonstração) | ✅ pronto |
+| Especificação do backend (revisada) | ✅ pronta |
+| Contrato OpenAPI + schema do plano da IA | ✅ gerados |
+| Backend (65 rotas, 40 testes) | ✅ pronto |
+| Deploy (Railway + Vercel) | ⏳ configurar variáveis |
+| IA do personal | ⏳ escolher provedor (hoje: template + regras) |
+| Login Google/Apple, pagamento, push | ⏳ preencher chaves |
 | Publicação nas lojas | ⏳ a fazer |
 
 ## Princípios

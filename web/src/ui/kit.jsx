@@ -263,12 +263,12 @@ export const Empty = ({ icon = 'sparkle', title, text, action, warn }) => (
 );
 
 export function OfflineBanner() {
-  const { online } = useStore();
+  const { online, pending } = useStore();
   if (online) return null;
   return (
     <div className="offline" role="status">
       <Icon name="wifiOff" size={18} />
-      <span>Sem internet. Seus treinos continuam funcionando; o personal volta quando a conexão voltar.</span>
+      <span>Sem internet. Seus treinos continuam funcionando{pending ? ` (${pending} ${pending === 1 ? 'registro' : 'registros'} para enviar)` : ''}; o personal volta quando a conexão voltar.</span>
     </div>
   );
 }

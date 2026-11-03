@@ -1,0 +1,98 @@
+{
+  "$ref": "#/definitions/PlanoGerado",
+  "definitions": {
+    "PlanoGerado": {
+      "type": "object",
+      "properties": {
+        "workouts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "A",
+                  "B",
+                  "C",
+                  "D"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 40
+              },
+              "focus": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 4,
+                "default": []
+              },
+              "exercises": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "exercise_id": {
+                      "type": "string"
+                    },
+                    "sets": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 6
+                    },
+                    "rep_min": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 60
+                    },
+                    "rep_max": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 60
+                    },
+                    "rest_seconds": {
+                      "type": "integer",
+                      "minimum": 30,
+                      "maximum": 240
+                    }
+                  },
+                  "required": [
+                    "exercise_id",
+                    "sets",
+                    "rep_min",
+                    "rep_max",
+                    "rest_seconds"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 2,
+                "maxItems": 8
+              }
+            },
+            "required": [
+              "code",
+              "name",
+              "exercises"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "coach_note": {
+          "type": "string",
+          "maxLength": 400
+        }
+      },
+      "required": [
+        "workouts"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

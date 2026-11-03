@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
 import { Reorder, useDragControls } from 'motion/react';
 import { useNav, useScreen } from '../../nav/nav';
-import { useStore } from '../../store';
+import { useStore, LIVE } from '../../store';
+import { useRemote } from '../../api/remote';
+import * as live from '../../api/live';
 import { Screen, Btn, Tap, ExArt, Chip, Seg, Stepper, Empty, Avatar, Row, NavIcon } from '../../ui/kit';
 import Icon from '../../ui/Icon';
 import { EXERCISES, MUSCLES, exById, substitutes } from '../../data/exercises';
@@ -13,12 +15,21 @@ import { SPRING, springOr } from '../../lib/physics';
 export default function Treinos() {
   const nav = useNav();
   const { s, profile } = useStore();
+  const today = useRemote(LIVE && profile ? `/profiles/${profile.id}/today` : null, null).data;
+  const plan = s.plan.map((w) => (LIVE ? { ...w, day: today?.today_workout?.code === w.id ? 'Hoje' : today?.next_workout?.code === w.id ? today.next_workout.weekday : '' } : w));
+  if (LIVE && !s.plan.length) {
+    return (
+      <Screen tabs tabRoot="treinos" large title="Treinos" left={null} right={<Avatar profile={profile} size={34} onClick={() => nav.openCover('conta')} />}>
+        <div className="section"><div className="card"><Empty icon="sparkle" title="Ainda sem plano" text="Responda a anamnese e o personal monta seus treinos da semana." action={<Btn size="sm" onClick={() => nav.push(profile?.goal ? 'generating' : 'anamnese', { step: 0, redo: true })}>Montar meu plano</Btn>} /></div></div>
+      </Screen>
+    );
+  }
   return (
     <Screen tabs tabRoot="treinos" large title="Treinos" left={null}
       right={<Avatar profile={profile} size={34} onClick={() => nav.openCover('conta')} />}>
       <div className="pad">
         <div className="chips" style={{ marginTop: '.25rem' }}>
-          <Chip tint>Hipertrofia</Chip><Chip>{profile.days}x por semana</Chip><Chip>{profile.minutes} min</Chip><Chip>{profile.place === 'casa' ? 'Em casa' : 'Academia'}</Chip>
+          <Chip tint>{profile.goal ? profile.goal.split(' ').slice(-1)[0].replace(/^./, (c) => c.toUpperCase()) : 'Hipertrofia'}</Chip><Chip>{profile.days}x por semana</Chip><Chip>{profile.minutes} min</Chip><Chip>{profile.place === 'casa' ? 'Em casa' : 'Academia'}</Chip>
         </div>
       </div>
 
@@ -27,7 +38,7 @@ export default function Treinos() {
           <span className="ai-badge"><Icon name="sparkle" size={18} /></span>
           <span className="col gap-xs grow">
             <span className="t-h3">Revisão do personal</span>
-            <span className="t-sub">Subi 2,5 kg no supino reto: você fechou as repetições nas duas últimas semanas.</span>
+            <span className="t-sub">{LIVE ? (today?.coach_note || s.planMeta?.coachNote || 'A cada treino eu ajusto as cargas pelo que você realmente fez.') : 'Subi 2,5 kg no supino reto: você fechou as repetições nas duas últimas semanas.'}</span>
           </span>
         </div>
       </div>
@@ -35,7 +46,7 @@ export default function Treinos() {
       <div className="section">
         <div className="section-h"><span className="t-h2">Seu plano da semana</span><Tap className="nav-btn" style={{ fontSize: '.9375rem', height: 'auto' }} onClick={() => nav.push('edit-plan')}>Ajustar</Tap></div>
         <div className="col gap-s">
-          {s.plan.map((w, k) => (
+          {plan.map((w, k) => (
             <Tap key={w.id} className="card row" soft style={{ width: '100%', textAlign: 'left' }} onClick={() => nav.push('workout', { id: w.id })}>
               <span className="ai-badge" style={{ width: 48, height: 48, borderRadius: 14, font: '750 1.375rem var(--font-display)', background: k === 0 ? 'var(--acc)' : 'var(--s3)', color: k === 0 ? 'var(--acc-ink)' : 'var(--tx)' }}>{w.id}</span>
               <span className="grow col" style={{ gap: 3 }}>
@@ -110,7 +121,11 @@ export function Library({ pickFor }) {
 export function Exercise({ id = 'supino-reto' }) {
   const nav = useNav();
   const ex = exById(id);
-  const hist = LOAD_HISTORY[id];
+  const { profile } = useStore();
+  const stats = useRemote(LIVE && profile ? `/profiles/${profile.id}/exercises/${id}/stats` : null, null).data;
+  const demo = LOAD_HISTORY[id];
+  const best = LIVE ? (stats?.best_kg || null) : demo ? Math.max(...demo) : null;
+  const delta = LIVE ? stats?.delta_8w_kg : demo ? demo.at(-1) - demo[0] : null;
   const subs = substitutes(id).slice(0, 3);
   return (
     <Screen title={ex.name} titleAlways={false} large={false}>
@@ -120,12 +135,12 @@ export function Exercise({ id = 'supino-reto' }) {
         <div className="row wrap gap-xs"><Chip sm tint>{ex.muscle}</Chip>{ex.sec.map((m) => <Chip sm key={m}>{m}</Chip>)}<Chip sm>{ex.level}</Chip></div>
         <div className="row gap-l mt-s t-cap"><span className="row gap-xs"><Icon name="dumbbell" size={16} />{ex.equip}</span><span className="row gap-xs"><Icon name={ex.place === 'academia' ? 'gym' : 'home'} size={16} />{ex.place === 'ambos' ? 'Casa ou academia' : ex.place === 'casa' ? 'Em casa' : 'Academia'}</span></div>
       </div>
-      {hist && (
+      {best > 0 && (
         <div className="section">
           <div className="card row">
             <Icon name="trophy" size={22} className="acc-t" />
-            <span className="grow col" style={{ gap: 2 }}><span className="t-cap">Sua melhor marca</span><span className="num-md tnum">{Math.max(...hist).toLocaleString('pt-BR')} kg</span></span>
-            <span className="t-cap acc-t tnum" style={{ fontWeight: 650 }}>+{(hist.at(-1) - hist[0]).toLocaleString('pt-BR')} kg em 8 sem.</span>
+            <span className="grow col" style={{ gap: 2 }}><span className="t-cap">Sua melhor marca</span><span className="num-md tnum">{best.toLocaleString('pt-BR')} kg</span></span>
+            {delta != null && <span className="t-cap acc-t tnum" style={{ fontWeight: 650 }}>{delta >= 0 ? '+' : ''}{delta.toLocaleString('pt-BR')} kg em 8 sem.</span>}
           </div>
         </div>
       )}
@@ -224,7 +239,13 @@ export function EditPlan() {
   const [place, setPlace] = useState(profile.place === 'casa' ? 'casa' : 'academia');
   const dirty = days !== profile.days || minutes !== profile.minutes || place !== profile.place;
   return (
-    <Screen large title="Ajustar plano" footer={<Btn full disabled={!dirty} onClick={() => { act.updateProfile(profile.id, { days, minutes, place }); nav.push('generating', { redo: true }); }}>Gerar plano ajustado</Btn>}>
+    <Screen large title="Ajustar plano" footer={<Btn full disabled={!dirty} onClick={async () => {
+      if (LIVE) {
+        try { act.upsertProfile(live.mapProfile(await live.patch(`/profiles/${profile.id}`, { days_per_week: days, minutes_per_session: minutes, place }))); }
+        catch { showToast('Sem conexão. Tente de novo.', { icon: 'alert' }); return; }
+      } else act.updateProfile(profile.id, { days, minutes, place });
+      nav.push('generating', { redo: true });
+    }}>Gerar plano ajustado</Btn>}>
       <div className="section col gap-l" style={{ marginTop: '.5rem' }}>
         <div className="field"><label>Dias por semana</label><Stepper value={days} min={2} max={6} onChange={setDays} format={(v) => `${v} dias`} label="Dias por semana" /></div>
         <div className="field"><label>Tempo por treino</label><div className="chips wrap" style={{ padding: 0, margin: 0 }}>{[30, 45, 60, 75, 90].map((m) => <Chip key={m} on={minutes === m} onClick={() => setMinutes(m)}>{m} min</Chip>)}</div></div>
@@ -235,7 +256,7 @@ export function EditPlan() {
           <Row icon="refresh" title="Refazer anamnese completa" sub="Objetivo, limitações, equipamentos" onClick={() => nav.push('anamnese', { step: 0, redo: true })} />
           <Row icon="dumbbell" title="Voltar ao plano original" sub="Desfaz suas edições manuais" onClick={async () => {
             const ok = await nav.confirm({ title: 'Voltar ao plano original?', message: 'Suas mudanças manuais nos treinos serão perdidas.', confirm: 'Restaurar', destructive: true });
-            if (ok) { act.resetPlan(); showToast('Plano original restaurado'); }
+            if (ok) { try { await act.resetPlan(); showToast('Plano original restaurado'); } catch { showToast('Sem conexão. Tente de novo.', { icon: 'alert' }); } }
           }} />
         </div>
       </div>

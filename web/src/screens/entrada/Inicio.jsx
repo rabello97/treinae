@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion, useMotionValue, animate } from 'motion/react';
 import { useNav, useWidth } from '../../nav/nav';
-import { useStore } from '../../store';
+import { useStore, LIVE } from '../../store';
+import * as live from '../../api/live';
+import { socialIdToken, socialAvailable } from '../../api/social';
 import { Screen, Btn, Tap, Avatar, ExArt } from '../../ui/kit';
 import Icon from '../../ui/Icon';
 import { project, rubberband, velocityTracker, SPRING, springOr } from '../../lib/physics';
@@ -20,16 +22,32 @@ export function AppIcon({ size = 88 }) {
 }
 
 // ---------------- Splash ----------------
+// Para onde ir depois de entrar (modo real): convite → termos → primeiro perfil → escolher perfil → app.
+export function routeAfterLogin(nav, s, act) {
+  const invite = (() => { try { return sessionStorage.getItem('treinae-invite'); } catch { return null; } })();
+  if (!s.account) return nav.replace('welcome');
+  if (invite) return nav.replace('invite-accept', { code: invite });
+  if (!s.consent) return nav.replace('consent');
+  if (!s.profiles.length) return nav.replace('new-profile', { first: true });
+  if (s.profiles.length > 1) return nav.replace('who');
+  const p = s.profiles[0];
+  if (!p.healthConsent) return nav.replace('health-consent', { id: p.id });
+  if (!p.hasPlan) return nav.replace(p.goal ? 'generating' : 'anamnese', { step: 0 });
+  act.switchProfile(p.id); act.finishOnboarding(); nav.goApp();
+}
+
 export function Splash() {
   const nav = useNav();
-  const { s } = useStore();
+  const { s, act } = useStore();
+  const sRef = useRef(s); sRef.current = s;
+  const [minDone, setMinDone] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setMinDone(true), LIVE ? 700 : 1300); return () => clearTimeout(t); }, []);
   useEffect(() => {
-    const t = setTimeout(() => {
-      if (s.onboarded && s.account) nav.goApp();
-      else nav.replace(s.account ? 'who' : 'welcome');
-    }, 1300);
-    return () => clearTimeout(t);
-  }, []);
+    if (!minDone) return;
+    if (LIVE) { if (!s.booting) routeAfterLogin(nav, sRef.current, act); return; }
+    if (s.onboarded && s.account) nav.goApp();
+    else nav.replace(s.account ? 'who' : 'welcome');
+  }, [minDone, s.booting]);
   return (
     <div className="splash">
       <div className="glow-bg" style={{ top: '15%' }} />
@@ -154,8 +172,23 @@ export function Auth({ mode = 'signup' }) {
   const [busy, setBusy] = useState(null);
   const login = mode === 'login';
   // Integração real: Sign in with Apple JS e Google Identity Services (ambos funcionam em PWA).
-  const social = (provider) => {
+  const { s, showToast } = useStore();
+  const social = async (provider) => {
     setBusy(provider); haptics.tap();
+    if (LIVE) {
+      if (!socialAvailable(provider)) { setBusy(null); showToast(`Entrar com ${provider === 'apple' ? 'Apple' : 'Google'} ainda não está disponível. Use o e-mail.`, { icon: 'alert' }); return; }
+      try {
+        const { idToken, nonce } = await socialIdToken(provider);
+        live.session.set(await live.post(`/auth/${provider}`, { id_token: idToken, ...(nonce ? { nonce } : {}) }, { auth: false }));
+        const b = await act.reloadAll();
+        setBusy(null);
+        if (b) routeAfterLogin(nav, { ...s, account: { email: b.me.email }, consent: b.me.consents.needs_acceptance ? null : {}, profiles: b.profiles }, act);
+      } catch (e) {
+        setBusy(null);
+        if (e?.code !== 'canceled') showToast(e?.status === 0 ? 'Sem conexão. Tente de novo.' : 'Não deu para entrar agora.', { icon: 'alert' });
+      }
+      return;
+    }
     setTimeout(() => {
       act.signIn({ provider, email: provider === 'apple' ? 'privado@icloud.com' : 'rodrigo@gmail.com' });
       setBusy(null);
@@ -186,8 +219,9 @@ export function Auth({ mode = 'signup' }) {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export function AuthEmail({ mode = 'signup' }) {
   const nav = useNav();
-  const { act } = useStore();
+  const { s, act } = useStore();
   const login = mode === 'login';
+  const [err, setErr] = useState(null);
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
   const [touched, setTouched] = useState({});
@@ -198,7 +232,25 @@ export function AuthEmail({ mode = 'signup' }) {
   const valid = EMAIL_RE.test(email) && (login ? pass.length > 0 : passOk);
   const submit = (e) => {
     e?.preventDefault(); if (!valid) { setTouched({ email: true, pass: true }); return; }
-    setBusy(true);
+    setBusy(true); setErr(null);
+    if (LIVE) {
+      (login ? live.login(email.trim(), pass) : live.signup(email.trim(), pass))
+        .then(async () => {
+          const b = await act.reloadAll();
+          setBusy(false); haptics.success();
+          if (b) routeAfterLogin(nav, { ...s, account: { email: b.me.email }, consent: b.me.consents.needs_acceptance ? null : {}, profiles: b.profiles }, act);
+        })
+        .catch((e) => {
+          setBusy(false); haptics.warning();
+          setErr({
+            email_in_use: 'Já existe uma conta com este e-mail. Toque em "Já tem conta? Entrar".',
+            invalid_credentials: 'E-mail ou senha incorretos.',
+            too_many_attempts: 'Muitas tentativas. Espere um minuto e tente de novo.',
+            network: 'Sem conexão. Confira a internet e tente de novo.',
+          }[e?.code] || 'Não deu certo agora. Tente de novo.');
+        });
+      return;
+    }
     setTimeout(() => { act.signIn({ provider: 'email', email }); setBusy(false); nav.push(login ? 'who' : 'consent'); }, 800);
   };
   return (
@@ -218,6 +270,7 @@ export function AuthEmail({ mode = 'signup' }) {
           </div>
           {!login && <span className={`hint ${pass && !passOk ? 'err' : ''}`} id="pw-h">{passOk ? '✓ Senha com 8 ou mais caracteres' : 'Mínimo de 8 caracteres'}</span>}
         </div>
+        {err && <div className="card row" role="alert" style={{ background: 'rgba(255,90,90,.1)', alignItems: 'flex-start' }}><Icon name="alert" size={20} className="warn-t" /><span className="t-sub">{err}</span></div>}
         {login && <Tap className="btn btn-ghost sm" style={{ alignSelf: 'flex-start', padding: 0 }} onClick={() => nav.push('forgot', { email })}>Esqueci minha senha</Tap>}
       </form>
     </Screen>
@@ -229,7 +282,7 @@ export function Forgot({ email: initial = '' }) {
   const [email, setEmail] = useState(initial);
   const [sent, setSent] = useState(false);
   return (
-    <Screen title="Recuperar senha" footer={sent ? <Btn full kind="secondary" onClick={() => nav.pop()}>Voltar para entrar</Btn> : <Btn full disabled={!EMAIL_RE.test(email)} onClick={() => { setSent(true); haptics.success(); }}>Enviar link</Btn>}>
+    <Screen title="Recuperar senha" footer={sent ? <Btn full kind="secondary" onClick={() => nav.pop()}>Voltar para entrar</Btn> : <Btn full disabled={!EMAIL_RE.test(email)} onClick={() => { if (LIVE) live.forgot(email.trim()).catch(() => {}); setSent(true); haptics.success(); }}>Enviar link</Btn>}>
       <div className="pad col gap-l" style={{ paddingTop: '1rem' }}>
         {sent ? (
           <motion.div className="empty" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
@@ -252,8 +305,23 @@ export function Forgot({ email: initial = '' }) {
 export function Consent() {
   const nav = useNav();
   const { act } = useStore();
+  const { s, showToast } = useStore();
   const [c, setC] = useState({ terms: false, health: false, tips: false });
+  const [busy, setBusy] = useState(false);
   const ok = c.terms && c.health;
+  const accept = async () => {
+    if (LIVE) {
+      setBusy(true);
+      try {
+        const me = await live.get('/me');
+        await live.post('/me/consents', { terms_version: me.current_versions.terms, privacy_version: me.current_versions.privacy, marketing_email: c.tips });
+      } catch { setBusy(false); showToast('Sem conexão. Tente de novo.', { icon: 'alert' }); return; }
+      setBusy(false);
+    }
+    act.acceptConsent(c);
+    if (LIVE && s.profiles.length) { nav.replace(s.profiles.length > 1 ? 'who' : 'health-consent', { id: s.profiles[0].id }); return; }
+    nav.push('new-profile', { first: true });
+  };
   const Check = ({ k, children, required }) => (
     <Tap className="opt" style={{ alignItems: 'flex-start' }} onClick={() => { haptics.tap(); setC((v) => ({ ...v, [k]: !v[k] })); }} role="checkbox" aria-checked={c[k]}>
       <span className={`check sq ${c[k] ? 'on' : ''}`} style={{ marginTop: 2 }}>{c[k] && <Icon name="check" size={14} stroke={3} />}</span>
@@ -261,7 +329,7 @@ export function Consent() {
     </Tap>
   );
   return (
-    <Screen footer={<Btn full disabled={!ok} onClick={() => { act.acceptConsent(c); nav.push('new-profile', { first: true }); }}>Concordo e continuar</Btn>}>
+    <Screen footer={<Btn full disabled={!ok || busy} onClick={accept}>{busy ? 'Aguarde…' : 'Concordo e continuar'}</Btn>}>
       <div className="pad col gap-s" style={{ paddingTop: '1rem' }}>
         <h1 className="t-large" style={{ margin: 0 }}>Antes de começar</h1>
         <p className="t-sub" style={{ margin: 0 }}>Três pontos importantes, sem letra miúda.</p>
@@ -277,7 +345,7 @@ export function Consent() {
         </div>
       </div>
       <div className="section col gap-s">
-        <Check k="terms" required>Li e aceito os <button style={{ color: 'var(--acc-text)', fontWeight: 600 }} onClick={(e) => { e.stopPropagation(); nav.push('legal', { doc: 'termos' }); }}>Termos de uso</button> e a <button style={{ color: 'var(--acc-text)', fontWeight: 600 }} onClick={(e) => { e.stopPropagation(); nav.push('legal', { doc: 'privacidade' }); }}>Política de privacidade</button></Check>
+        <Check k="terms" required>Li e aceito os <span role="link" tabIndex={0} style={{ color: 'var(--acc-text)', fontWeight: 600 }} onClick={(e) => { e.stopPropagation(); nav.push('legal', { doc: 'termos' }); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); nav.push('legal', { doc: 'termos' }); } }}>Termos de uso</span> e a <span role="link" tabIndex={0} style={{ color: 'var(--acc-text)', fontWeight: 600 }} onClick={(e) => { e.stopPropagation(); nav.push('legal', { doc: 'privacidade' }); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); nav.push('legal', { doc: 'privacidade' }); } }}>Política de privacidade</span></Check>
         <Check k="health" required>Autorizo o uso dos meus dados de saúde para montar e ajustar meus treinos. Posso revogar quando quiser.</Check>
         <Check k="tips">Quero receber dicas e novidades por e-mail</Check>
       </div>
@@ -300,7 +368,12 @@ export function Who() {
         <div className="row wrap" style={{ justifyContent: 'center', gap: '1.5rem' }}>
           {s.profiles.map((p, k) => (
             <motion.div key={p.id} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ ...springOr(SPRING.default), delay: k * 0.06 }}>
-              <Tap className="col center gap-s" onClick={() => { act.switchProfile(p.id); act.finishOnboarding(); haptics.snap(); setTimeout(() => nav.goApp(), 120); }}>
+              <Tap className="col center gap-s" onClick={() => {
+                act.switchProfile(p.id); haptics.snap();
+                if (LIVE && !p.healthConsent) return nav.push('health-consent', { id: p.id });
+                if (LIVE && !p.hasPlan) return nav.push(p.goal ? 'generating' : 'anamnese', { step: 0 });
+                act.finishOnboarding(); setTimeout(() => nav.goApp(), 120);
+              }}>
                 <Avatar profile={p} size={84} />
                 <span className="t-h3">{p.name}</span>
                 <span className="t-cap">{p.level}</span>
@@ -308,15 +381,111 @@ export function Who() {
             </motion.div>
           ))}
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ ...springOr(SPRING.default), delay: s.profiles.length * 0.06 }}>
-            <Tap className="col center gap-s" onClick={() => nav.push('new-profile', {})}>
+            <Tap className="col center gap-s" onClick={() => (s.profiles.length + s.family.length >= (LIVE ? s.maxProfiles : 6) ? nav.openCover('paywall', { reason: 'familia' }) : nav.push('new-profile', {}))}>
               <span className="avatar" style={{ width: 84, height: 84, background: 'transparent', boxShadow: 'inset 0 0 0 2px var(--s3)', color: 'var(--tx2)' }}><Icon name="plus" size={30} /></span>
               <span className="t-h3">Adicionar</span>
-              <span className="t-cap">{s.profiles.length} de 6 perfis</span>
+              <span className="t-cap">{s.profiles.length + s.family.length} de {LIVE ? s.maxProfiles : 6} perfis</span>
             </Tap>
           </motion.div>
         </div>
         <p className="t-cap" style={{ textAlign: 'center' }}>Cada perfil tem plano, histórico, personal e cor próprios.</p>
       </div>
     </div>
+  );
+}
+
+
+// ---------------- Consentimento de saúde de um perfil (modo real) ----------------
+// Cada pessoa aceita o uso dos próprios dados de saúde (LGPD, art. 11).
+export function HealthConsent({ id }) {
+  const nav = useNav();
+  const { s, act, showToast } = useStore();
+  const p = s.profiles.find((x) => x.id === id) || s.profiles[0];
+  const [on, setOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try { await live.post(`/profiles/${p.id}/consents/health`, { granted: true, declared_name: p.name }); }
+    catch { setBusy(false); showToast('Sem conexão. Tente de novo.', { icon: 'alert' }); return; }
+    act.updateProfile(p.id, { healthConsent: true }); act.switchProfile(p.id); haptics.success();
+    nav.replace(p.goal ? 'generating' : 'anamnese', { step: 0 });
+  };
+  return (
+    <Screen footer={<Btn full disabled={!on || busy} onClick={go}>{busy ? 'Aguarde…' : 'Continuar'}</Btn>}>
+      <div className="pad col gap-s" style={{ paddingTop: '1rem' }}>
+        <h1 className="t-large" style={{ margin: 0 }}>Oi, {p?.name}</h1>
+        <p className="t-sub" style={{ margin: 0 }}>Antes da anamnese, só você pode autorizar o uso dos seus dados de saúde.</p>
+      </div>
+      <div className="section">
+        <Tap className="opt" style={{ alignItems: 'flex-start' }} onClick={() => { haptics.tap(); setOn((v) => !v); }} role="checkbox" aria-checked={on}>
+          <span className={`check sq ${on ? 'on' : ''}`} style={{ marginTop: 2 }}>{on && <Icon name="check" size={14} stroke={3} />}</span>
+          <span className="grow t-body" style={{ fontSize: '.9375rem' }}>Sou {p?.name} e autorizo o uso dos meus dados de saúde para montar e ajustar meus treinos. Posso revogar quando quiser.</span>
+        </Tap>
+      </div>
+    </Screen>
+  );
+}
+
+// ---------------- Nova senha (link do e-mail) ----------------
+export function ResetPassword({ token }) {
+  const nav = useNav();
+  const [pass, setPass] = useState('');
+  const [state, setState] = useState('idle');
+  const ok = pass.length >= 8;
+  const send = async () => {
+    setState('busy');
+    try { await live.resetPassword(token, pass); setState('done'); haptics.success(); history.replaceState(null, '', location.pathname); }
+    catch (e) { setState(e?.code === 'reset_invalid' ? 'invalid' : 'error'); haptics.warning(); }
+  };
+  return (
+    <Screen title="Nova senha" left={null} footer={state === 'done' || state === 'invalid'
+      ? <Btn full onClick={() => nav.replace('auth', { mode: 'login' })}>{state === 'done' ? 'Entrar' : 'Pedir outro link'}</Btn>
+      : <Btn full disabled={!ok || state === 'busy'} onClick={send}>{state === 'busy' ? 'Aguarde…' : 'Salvar nova senha'}</Btn>}>
+      <div className="pad col gap-l" style={{ paddingTop: '1rem' }}>
+        {state === 'done' ? <p className="t-sub">Senha alterada. Por segurança, saímos de todos os aparelhos.</p>
+          : state === 'invalid' ? <p className="t-sub">Este link já foi usado ou expirou. Peça um novo em "Esqueci minha senha".</p>
+          : (
+            <div className="field"><label htmlFor="np">Nova senha</label>
+              <input id="np" className="input" type="password" autoComplete="new-password" value={pass} onChange={(e) => setPass(e.target.value)} />
+              <span className={`hint ${pass && !ok ? 'err' : ''}`}>{ok ? '✓ Senha com 8 ou mais caracteres' : 'Mínimo de 8 caracteres'}</span>
+              {state === 'error' && <span className="hint err">Não deu certo agora. Tente de novo.</span>}
+            </div>
+          )}
+      </div>
+    </Screen>
+  );
+}
+
+// ---------------- Aceitar convite da família ----------------
+export function InviteAccept({ code }) {
+  const nav = useNav();
+  const { s, act, showToast } = useStore();
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const done = () => { try { sessionStorage.removeItem('treinae-invite'); } catch { /* ok */ } };
+  const accept = async () => {
+    setBusy(true);
+    try {
+      const me = await live.get('/me');
+      if (me.consents.needs_acceptance) await live.post('/me/consents', { terms_version: me.current_versions.terms, privacy_version: me.current_versions.privacy });
+      const p = await live.post(`/invites/${code}/accept`, { name: name.trim(), palette: 'oceano' });
+      done(); act.upsertProfile(live.mapProfile(p)); act.acceptConsent({ terms: true });
+      act.switchProfile(p.id); haptics.success();
+      nav.replace('health-consent', { id: p.id });
+    } catch (e) {
+      setBusy(false);
+      if (e?.code === 'invite_invalid' || e?.code === 'invite_used') { done(); showToast('Convite inválido ou expirado.', { icon: 'alert' }); nav.replace(s.profiles.length ? 'who' : 'welcome'); }
+      else showToast(e?.code === 'plan_limit' ? 'A conta de quem convidou está no limite de perfis.' : 'Não deu certo agora. Tente de novo.', { icon: 'alert' });
+    }
+  };
+  return (
+    <Screen footer={<Btn full disabled={name.trim().length < 2 || busy} onClick={accept}>{busy ? 'Aguarde…' : 'Entrar na família'}</Btn>}>
+      <div className="pad col gap-s" style={{ paddingTop: '1rem' }}>
+        <span className="t-over acc-t">Convite · {code}</span>
+        <h1 className="t-large" style={{ margin: 0 }}>Você foi convidado para a Conta Família</h1>
+        <p className="t-sub" style={{ margin: 0 }}>Seu perfil fica na conta de quem convidou, mas seus treinos e dados de saúde são só seus: o titular não vê o que você registra.</p>
+      </div>
+      <div className="section"><div className="field"><label htmlFor="ivn">Como podemos te chamar?</label><input id="ivn" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={20} placeholder="Ex.: Bruna" /></div></div>
+    </Screen>
   );
 }

@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { useNav } from '../../nav/nav';
-import { useStore, exName, QS } from '../../store';
+import { useStore, exName, QS, LIVE } from '../../store';
+import * as live from '../../api/live';
+import { enqueue } from '../../api/outbox';
+import { useRemote } from '../../api/remote';
+import { scheduleRestPush, cancelRestPush } from '../../api/push';
 import { Sheet } from '../../ui/Overlay';
 import { Btn, Tap, ExArt, Chip, Seg, Stepper, Bar, Toggle } from '../../ui/kit';
 import Icon from '../../ui/Icon';
@@ -14,11 +18,18 @@ import { notifyRestDone } from '../../lib/pwa';
 // ---------------- Descanso ----------------
 export function RestSheet({ entryKey, seconds = 90, next = 'Série 2 de 4', nextDetail = '62,5 kg × 10' }) {
   const nav = useNav();
-  const { showToast } = useStore();
+  const { showToast, profile } = useStore();
   const [total, setTotal] = useState(seconds);
   const [end, setEnd] = useState(() => Date.now() + seconds * 1000);
   const [left, setLeft] = useState(seconds);
   const done = useRef(false);
+  // modo real: o servidor manda o push de fim de descanso se o app estiver em segundo plano (iOS inclusive)
+  useEffect(() => {
+    if (!LIVE || !profile) return;
+    let id = null, cancelled = false;
+    scheduleRestPush(profile.id, end, `${next} · ${nextDetail}`).then((x) => { if (cancelled) cancelRestPush(x); else id = x; });
+    return () => { cancelled = true; if (!done.current || Date.now() < end) cancelRestPush(id); };
+  }, [end]);
   useEffect(() => {
     const t = setInterval(() => {
       const l = Math.max(0, Math.ceil((end - Date.now()) / 1000));
@@ -71,10 +82,14 @@ export function SwapSheet({ entryKey, exIdx }) {
   const item = w.exercises[i];
   const orig = w.swaps[i];
   const [where, setWhere] = useState(profile.place === 'casa' ? 'casa' : 'academia');
-  const list = substitutes(orig || item.ex, where);
+  const curKg = item.sets.find((x) => !x.done)?.kg || item.sets[0]?.kg || 0;
+  // modo real: substitutos do servidor (respeitam limitações e o que você tem em casa)
+  const remote = useRemote(LIVE ? `/exercises/${orig || item.ex}/substitutes?place=${where}&profile_id=${profile.id}${curKg ? `&current_kg=${curKg}` : ''}` : null, null).data;
+  const local = substitutes(orig || item.ex, where);
+  const list = LIVE && remote ? remote.items.filter((x) => exById(x.exercise_id)).map((x) => ({ ...exById(x.exercise_id), score: x.similarity, tag: x.tag, kg: x.suggested_kg })) : local;
   const pick = (id) => {
     const before = item.ex;
-    act.swapExercise(i, id);
+    act.swapExercise(i, id, list.find((x) => x.id === id)?.kg ?? undefined);
     haptics.snap();
     nav.closeSheet();
     showToast(`Trocado por ${exName(id)}`, { icon: 'swap', action: { label: 'Desfazer', run: () => { act.swapExercise(i, before); haptics.tap(); } } });
@@ -128,9 +143,26 @@ export function CoachSheet({ entryKey, context }) {
   const listRef = useRef(null);
   useEffect(() => { listRef.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' }); }, [msgs, typing]);
 
+  const [limit, setLimit] = useState(false);
+  const { profile } = useStore();
+  const applyActions = (actions = []) => {
+    for (const a of actions) {
+      if (!w) break;
+      if (a.name === 'bump_remaining_sets') { act.bumpRemaining(a.args.kg_delta); showToast(`+${a.args.kg_delta.toLocaleString('pt-BR')} kg nas séries restantes`, { icon: 'sparkle' }); }
+      if (a.name === 'reduce_remaining_sets') { act.scaleRemaining(1 - a.args.percent / 100); showToast(`−${a.args.percent}% nas séries restantes`, { icon: 'sparkle' }); }
+      if (a.name === 'drop_set') { act.dropSet(); showToast('Uma série a menos neste exercício', { icon: 'sparkle' }); }
+      if (a.name === 'suggest_swap' && exById(a.args.exercise_id)) { act.swapExercise(w.cur, a.args.exercise_id); showToast(`Trocado por ${exName(a.args.exercise_id)}`, { icon: 'swap' }); }
+    }
+  };
   const reply = (q) => {
     if (!online) return;
     setTyping(true); setFailed(null);
+    if (LIVE) {
+      live.post(`/profiles/${profile.id}/coach/messages`, { text: q, context: { screen: item ? 'exec' : context === 'hoje' ? 'hoje' : 'outro', ...(item ? { exercise_id: item.ex, session_id: w.sessionId } : {}) } })
+        .then((r) => { setTyping(false); setMsgs((m) => [...m, { me: false, t: r.text, safety: r.safety }]); applyActions(r.actions); if (r.safety) haptics.warning(); })
+        .catch((e) => { setTyping(false); if (e?.code === 'coach_limit') setLimit(true); else setFailed(q); });
+      return;
+    }
     setTimeout(() => {
       setTyping(false);
       if (QS.estado === 'erro') { setFailed(q); return; }
@@ -162,7 +194,7 @@ export function CoachSheet({ entryKey, context }) {
       }>
       <div className="msgs" aria-live="polite">
         {msgs.map((m, k) => (
-          <motion.div key={k} className={`msg ${m.me ? 'me' : 'ai'}`} initial={{ opacity: 0, y: 8, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={springOr(SPRING.snappy)} style={{ transformOrigin: m.me ? 'right bottom' : 'left bottom' }}>{m.t}</motion.div>
+          <motion.div key={k} className={`msg ${m.me ? 'me' : 'ai'}`} role={m.safety ? 'alert' : undefined} initial={{ opacity: 0, y: 8, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={springOr(SPRING.snappy)} style={{ transformOrigin: m.me ? 'right bottom' : 'left bottom' }}>{m.t}</motion.div>
         ))}
         {typing && <div className="msg ai" aria-label="Personal digitando"><span className="typing"><i /><i /><i /></span></div>}
         {failed && (
@@ -170,6 +202,13 @@ export function CoachSheet({ entryKey, context }) {
             <Icon name="alert" size={18} className="warn-t" />
             <span className="grow t-cap">Não consegui responder agora.</span>
             <Btn kind="tinted" size="sm" onClick={() => reply(failed)}>Tentar de novo</Btn>
+          </div>
+        )}
+        {limit && (
+          <div className="card row" style={{ background: 'var(--acc-soft)' }}>
+            <Icon name="star" size={18} className="acc-t" />
+            <span className="grow t-cap">Você usou as mensagens grátis de hoje. Com o Premium o personal responde sem limite.</span>
+            <Btn kind="tinted" size="sm" onClick={() => { nav.closeSheet(); setTimeout(() => nav.openCover('paywall', { reason: 'coach' }), 260); }}>Ver planos</Btn>
           </div>
         )}
         {!online && <div className="t-cap" style={{ textAlign: 'center', padding: '.5rem' }}>O personal precisa de internet. Seu treino continua normalmente.</div>}
@@ -189,7 +228,12 @@ export function PainSheet({ entryKey, exIdx }) {
   const [where, setWhere] = useState(null);
   const [level, setLevel] = useState('leve');
   const strong = level === 'forte';
-  const done = (msg) => { nav.closeSheet(); showToast(msg, { icon: 'check' }); };
+  const report = (action) => {
+    if (!LIVE || !w || !where) return;
+    const region = { Ombro: 'ombro', Cotovelo: 'cotovelo', Punho: 'punho', Lombar: 'lombar', Joelho: 'joelho', Quadril: 'quadril', Outro: 'outro' }[where];
+    enqueue('POST', `/sessions/${w.sessionId}/pain-reports`, { exercise_id: w.exercises[exIdx ?? w.cur].ex, region, intensity: level, action });
+  };
+  const done = (msg, action = 'skip') => { report(action); nav.closeSheet(); showToast(msg, { icon: 'check' }); };
   return (
     <Sheet entryKey={entryKey} snaps={[0.8, 0.94]} title="Senti dor ou desconforto" sub={w ? `Durante: ${exName(w.exercises[exIdx ?? w.cur].ex)}` : undefined}>
       <div className="t-over mb-s mt-s">Onde?</div>
@@ -212,11 +256,11 @@ export function PainSheet({ entryKey, exIdx }) {
         <div className="col gap-s mt-l" style={{ paddingBottom: '1.5rem' }}>
           <div className="t-over">O que fazer agora</div>
           <AdjustOpt icon="swap" title={`Trocar por um que poupe ${where ? 'o ' + where.toLowerCase() : 'a região'}`} sub="Mesmo músculo, outro ângulo" disabled={!where || !w}
-            onClick={() => { nav.closeSheet(); setTimeout(() => nav.openSheet('swap', { exIdx: exIdx ?? w.cur }), 260); }} />
+            onClick={() => { report('swap'); nav.closeSheet(); setTimeout(() => nav.openSheet('swap', { exIdx: exIdx ?? w.cur }), 260); }} />
           <AdjustOpt icon="minus" title="Reduzir a carga em 20%" sub="Nas séries que faltam" disabled={!where || !w}
-            onClick={() => { const it = w.exercises[w.cur]; const kg = it.sets.find((x) => !x.done)?.kg || 0; act.bumpRemaining(-Math.round((kg * 0.2) / 2.5) * 2.5); done('Carga reduzida nas séries restantes'); }} />
+            onClick={() => { const it = w.exercises[w.cur]; const kg = it.sets.find((x) => !x.done)?.kg || 0; act.bumpRemaining(-Math.round((kg * 0.2) / 2.5) * 2.5); done('Carga reduzida nas séries restantes', 'reduce'); }} />
           <AdjustOpt icon="x" title="Tirar uma série" sub="Termina o exercício mais cedo" disabled={!where || !w}
-            onClick={() => { act.dropSet(); done('Uma série a menos neste exercício'); }} />
+            onClick={() => { act.dropSet(); done('Uma série a menos neste exercício', 'drop_set'); }} />
           <p className="t-cap" style={{ margin: '.25rem .25rem 0' }}>Se a dor continuar nos próximos treinos, procure um profissional de saúde. O app não faz diagnóstico.</p>
         </div>
       )}

@@ -1,6 +1,6 @@
 # Treinaê — v2 (front-end)
 
-Front-end completo do Treinaê como **PWA** (Progressive Web App), em **React + Vite + Motion**: instala na tela inicial, abre em tela cheia, funciona sem internet e se atualiza sozinho. Todos os dados são mock (`src/data/`).
+Front-end completo do Treinaê como **PWA** (Progressive Web App), em **React + Vite + Motion**: instala na tela inicial, abre em tela cheia, funciona sem internet e se atualiza sozinho. Liga na API quando `VITE_API_URL` está definido (veja `.env.example`); sem isso, ou em links de revisão `?tela=`/`#tela`, roda em modo demonstração com os dados de `src/data/`.
 
 ## Documentos
 
