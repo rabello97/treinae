@@ -452,7 +452,7 @@ export function Legal({ doc = 'termos' }) {
     <Screen large title={d.title}>
       <div className="pad doc">
         <p className="t-cap" style={{ margin: 0 }}>{d.updated}</p>
-        <div className="card mt-m" style={{ background: 'rgba(255,176,32,.1)' }}><span className="t-cap warn-t">Modelo para revisão jurídica antes da publicação.</span></div>
+
         {d.sections.map(([h, p]) => <div key={h}><h3>{h}</h3><p>{p}</p></div>)}
       </div>
     </Screen>

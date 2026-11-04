@@ -71,12 +71,12 @@ export function Screen({
   const hasMini = tabs && s.workout?.minimized;
   return (
     <div ref={rootRef} className={`screen ${tabs ? 'has-tabs' : ''} ${hasMini ? 'has-mini' : ''} ${className}`}>
-      <header className="navbar">
+      <header className={`navbar ${!large || titleAlways ? 'title-on' : ''}`}>
         <div className="navbar-bg" />
         <div className="navbar-in">
           {left !== undefined ? left : showBack && (
             <Tap className="nav-btn" onClick={() => (onBack ? onBack() : nav.pop())} aria-label={backLabel}>
-              <Icon name="back" size={24} stroke={2.2} /><span style={{ marginLeft: -2 }}>{backLabel}</span>
+              <Icon name="back" size={24} stroke={2.2} /><span className="back-txt" style={{ marginLeft: -2 }}>{backLabel}</span>
             </Tap>
           )}
           <div className={`navbar-title ell ${!large || titleAlways ? 'always' : ''}`} aria-hidden={large || undefined}>{title}</div>
@@ -155,6 +155,53 @@ export function Seg({ options, value, onChange, label }) {
           <button key={v} role="tab" aria-selected={v === value} className={v === value ? 'on' : ''} onClick={() => { if (v !== value) { haptics.tap(); onChange(v); } }}>{l}</button>
         );
       })}
+    </div>
+  );
+}
+
+// Número digitado (peso, altura): teclado numérico, aceita vírgula, unidade dentro do campo.
+// Guarda o texto enquanto a pessoa digita e só devolve número válido dentro da faixa.
+export function NumberInput({ value, onChange, min = 0, max = 999, decimals = 0, unit, label, id, placeholder }) {
+  const fmt = (v) => (v == null || Number.isNaN(v) ? '' : decimals ? String(v).replace('.', ',') : String(Math.round(v)));
+  const [text, setText] = useState(fmt(value));
+  const [touched, setTouched] = useState(false);
+  useEffect(() => { const n = parse(text); if (n !== value) setText(fmt(value)); }, [value]); // eslint-disable-line
+  function parse(t) {
+    const n = parseFloat(String(t).replace(',', '.'));
+    return Number.isFinite(n) ? +n.toFixed(decimals) : null;
+  }
+  const n = parse(text);
+  const bad = touched && text !== '' && (n == null || n < min || n > max);
+  return (
+    <div className="field">
+      {label && <label htmlFor={id}>{label}</label>}
+      <div className={`input num-input ${bad ? 'err' : ''}`}>
+        <input id={id} type="text" inputMode={decimals ? 'decimal' : 'numeric'} enterKeyHint="next" autoComplete="off" placeholder={placeholder}
+          value={text} aria-invalid={bad || undefined}
+          onChange={(e) => {
+            const t = e.target.value.replace(/[^0-9.,]/g, '').replace(/([.,].*)[.,]/, '$1');
+            setText(t);
+            const v = parse(t);
+            onChange(v != null && v >= min && v <= max ? v : null);
+          }}
+          onBlur={() => setTouched(true)} />
+        {unit && <span className="unit">{unit}</span>}
+      </div>
+      {bad && <span className="hint err">Entre {min} e {max} {unit}</span>}
+    </div>
+  );
+}
+
+// Data com o seletor nativo (rodinha no iPhone), mas com o visual dos outros campos:
+// o input nativo fica invisível por cima, então não estoura a largura no iOS.
+export function DateInput({ id, value, onChange, max, err, placeholder = 'Toque para escolher' }) {
+  return (
+    <div className={`input date-input ${err ? 'err' : ''}`}>
+      <input id={id} type="date" value={value || ''} max={max} onChange={(e) => onChange(e.target.value)} />
+      {value
+        ? <span className="val" aria-hidden>{new Date(value + 'T12:00:00').toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+        : <span className="ph" aria-hidden>{placeholder}</span>}
+      <Icon name="calendar" size={18} />
     </div>
   );
 }

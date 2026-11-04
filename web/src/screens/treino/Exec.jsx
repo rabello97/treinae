@@ -144,8 +144,8 @@ function ExecBody({ close, grab, onFinish }) {
       <div className="footer-bar">
         {primary}
         <div className="row gap-s">
-          <Btn kind="secondary" size="sm" className="grow" icon="swap" onClick={() => nav.openSheet('swap', { exIdx: cur })}>Ocupado? Trocar</Btn>
-          <Btn kind="secondary" size="sm" icon="chat" onClick={() => nav.openSheet('coach', { context: 'exec' })} aria-label="Perguntar ao personal">Personal</Btn>
+          <Btn kind="secondary" size="sm" className="grow" icon="swap" onClick={() => nav.openSheet('swap', { exIdx: cur })} style={{ minWidth: 0 }}><span className="ell">Ocupado? Trocar</span></Btn>
+          <Btn kind="secondary" size="sm" icon="chat" onClick={() => nav.openSheet('coach', { context: 'exec' })} aria-label="Perguntar ao personal"><span className="hide-xs">Personal</span></Btn>
           <Btn kind="secondary" size="sm" icon="pain" onClick={() => nav.openSheet('pain', { exIdx: cur })} aria-label="Senti dor" />
         </div>
       </div>

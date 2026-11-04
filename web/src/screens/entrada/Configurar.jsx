@@ -4,7 +4,7 @@ import { useNav, useScreen } from '../../nav/nav';
 import { useStore, QS, LIVE } from '../../store';
 import * as live from '../../api/live';
 import { subscribePush } from '../../api/push';
-import { Screen, Btn, Tap, Avatar, Chip, Stepper, Seg, Bar, Empty, ExArt, WeekdayPicker, weekdayNames } from '../../ui/kit';
+import { Screen, Btn, Tap, Avatar, Chip, Stepper, NumberInput, DateInput, Seg, Bar, Empty, ExArt, WeekdayPicker, weekdayNames } from '../../ui/kit';
 import PalettePicker from '../../ui/PalettePicker';
 import Icon from '../../ui/Icon';
 import { applyTheme, paletteById } from '../../lib/palettes';
@@ -105,7 +105,7 @@ export function Anamnese({ step: initialStep = 0, redo, from }) {
   const [step, setStep] = useState(initialStep);
   const [dir, setDir] = useState(1);
   const [a, setA] = useState({
-    goal: redo ? profile.goal : null, exp: null, birth: '', sex: null, height: 175, weight: 78,
+    goal: redo ? profile.goal : null, exp: null, birth: '', sex: null, height: redo ? profile.heightCm ?? null : null, weight: redo ? profile.weightKg ?? null : null,
     weekdays: profile.weekdays?.length ? profile.weekdays : suggestWeekdays(profile.days || 3), minutes: profile.minutes || 60, place: profile.place || null, equip: [],
     limits: [], notes: '', parq: [null, null, null, null, null],
   });
@@ -119,7 +119,7 @@ export function Anamnese({ step: initialStep = 0, redo, from }) {
 
   const age = a.birth ? ageOf(a.birth) : null;
   const valid = [
-    !!a.goal, !!a.exp, !!a.sex && age != null && age >= 18 && age <= 110, true,
+    !!a.goal, !!a.exp, !!a.sex && age != null && age >= 18 && age <= 110 && a.height != null && a.weight != null, true,
     !!a.place && (a.place === 'academia' || a.equip.length > 0),
     a.limits.length > 0, a.parq.every((x) => x !== null),
   ][step];
@@ -189,14 +189,14 @@ export function Anamnese({ step: initialStep = 0, redo, from }) {
             {step === 1 && <div className="col gap-s">{EXP.map((g) => <Opt key={g.v} on={a.exp === g.v} title={g.v} sub={g.s} onClick={() => set('exp', g.v)} radio />)}</div>}
             {step === 2 && (
               <div className="col gap-l">
-                <div className="field"><label>Sexo</label><Seg options={['Feminino', 'Masculino', 'Prefiro não dizer']} value={a.sex} onChange={(v) => set('sex', v)} label="Sexo" /></div>
+                <div className="field"><label>Sexo</label><Seg options={['Feminino', 'Masculino', { value: 'Prefiro não dizer', label: 'Não dizer' }]} value={a.sex} onChange={(v) => set('sex', v)} label="Sexo" /></div>
                 <div className="field"><label htmlFor="bd">Data de nascimento</label>
-                  <input id="bd" className={`input ${age != null && age < 18 ? 'err' : ''}`} type="date" value={a.birth} max={new Date().toISOString().slice(0, 10)} onChange={(e) => set('birth', e.target.value)} />
+                  <DateInput id="bd" value={a.birth} max={new Date().toISOString().slice(0, 10)} onChange={(v) => set('birth', v)} err={age != null && age < 18} />
                   {age != null && age < 18 && <span className="hint err">Nesta versão o app é só para maiores de 18 anos.</span>}
                 </div>
-                <div className="row gap-s">
-                  <div className="field grow"><label>Altura</label><Stepper value={a.height} min={120} max={230} onChange={(v) => set('height', v)} format={(v) => `${v} cm`} label="Altura" /></div>
-                  <div className="field grow"><label>Peso</label><Stepper value={a.weight} min={30} max={250} step={0.5} onChange={(v) => set('weight', v)} format={(v) => `${v.toLocaleString('pt-BR')} kg`} label="Peso" /></div>
+                <div className="two-col">
+                  <NumberInput id="alt" label="Altura" unit="cm" value={a.height} min={120} max={230} onChange={(v) => set('height', v)} placeholder="175" />
+                  <NumberInput id="peso" label="Peso" unit="kg" decimals={1} value={a.weight} min={30} max={250} onChange={(v) => set('weight', v)} placeholder="78,5" />
                 </div>
                 <p className="t-cap" style={{ margin: 0 }}>Usamos a data, e não a idade, para a meta de calorias não ficar desatualizada.</p>
               </div>
@@ -318,7 +318,7 @@ export function Install({ from, inSettings }) {
         ? 'Assim o Treinaê abre em tela cheia, funciona sem internet na academia e pode te mandar notificações.'
         : 'Abre em tela cheia como um app, funciona sem internet na academia e fica a um toque na tela inicial.'}
       list={ios ? [
-        ['1', <span key="a" className="row gap-xs">Toque em <b>Compartilhar</b> <Icon name="share" size={18} className="acc-t" /> no Safari</span>],
+        ['1', <span key="a">Toque em <b>Compartilhar</b> <span className="inline-ic acc-t"><Icon name="share" size={17} /></span> na barra do Safari</span>],
         ['2', <span key="b">Escolha <b>Adicionar à Tela de Início</b></span>],
         ['3', <span key="c">Abra o <b>Treinaê</b> pelo ícone novo</span>],
       ] : !canPrompt ? [
@@ -335,17 +335,19 @@ export function Install({ from, inSettings }) {
 }
 export const InstallApp = (props) => <Install {...props} inSettings />;
 
+// Tela inicial em miniatura: 4 × 3 ícones, o último é o Treinaê com o nome embaixo (como no iPhone).
 function HomeScreenArt() {
-  const t = springOr(SPRING.default);
+  const W = 200, PAD = 18, GAP = 12, cell = (W - PAD * 2 - GAP * 3) / 4;
   return (
-    <div style={{ width: 210, padding: '1.25rem', borderRadius: 34, background: 'var(--s1)', boxShadow: 'inset 0 0 0 1px var(--line)' }} aria-hidden>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
-        {Array.from({ length: 11 }, (_, k) => <span key={k} style={{ aspectRatio: 1, borderRadius: 11, background: 'var(--s3)', opacity: 0.6 }} />)}
-        <motion.div className="col center" style={{ gap: 4 }} initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ ...springOr({ type: 'spring', bounce: 0.45, duration: 0.6 }), delay: 0.35 }}>
-          <AppIcon size={38} />
+    <div style={{ width: W, maxWidth: '100%', padding: PAD, borderRadius: 34, background: 'var(--s1)', boxShadow: 'inset 0 0 0 1px var(--line)' }} aria-hidden>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(4, ${cell}px)`, gap: GAP, justifyContent: 'center' }}>
+        {Array.from({ length: 11 }, (_, k) => <span key={k} style={{ width: cell, height: cell, borderRadius: cell * 0.27, background: 'var(--s3)', opacity: 0.6 }} />)}
+        <motion.div style={{ width: cell, height: cell, position: 'relative' }} initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ ...springOr({ type: 'spring', bounce: 0.45, duration: 0.6 }), delay: 0.35 }}>
+          <AppIcon size={cell} />
+          <span className="t-cap" style={{ position: 'absolute', top: cell + 4, left: '50%', transform: 'translateX(-50%)', fontSize: '.5625rem', whiteSpace: 'nowrap' }}>Treinaê</span>
         </motion.div>
       </div>
-      <motion.div className="t-cap" style={{ textAlign: 'right', marginTop: 6, fontSize: '.625rem' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ ...t, delay: 0.6 }}>Treinaê</motion.div>
+      <div style={{ height: 14 }} />
     </div>
   );
 }
@@ -380,17 +382,23 @@ export function PermNotif({ from }) {
   );
 }
 
+// Telas de permissão/instalação. Rola quando não cabe (iPhone SE, letra grande);
+// quando sobra espaço, a arte fica centralizada no alto e o texto encosta embaixo.
 function PermLayout({ art, title, text, list, note = 'Você pode mudar isso a qualquer momento no Perfil.', primary, secondary }) {
   return (
     <div className="screen">
       <div className="glow-bg" />
-      <div className="col center" style={{ flex: 1, padding: 'calc(var(--sat) + 2rem) 1.5rem 0' }}>{art}</div>
-      <div className="col gap-m" style={{ padding: '0 1.5rem calc(var(--sab) + 1rem)' }}>
-        <h1 className="t-large" style={{ margin: 0 }}>{title}</h1>
-        <p className="t-sub" style={{ margin: 0, fontSize: '1.0625rem' }}>{text}</p>
-        {list && <div className="list no-icons">{list.map(([k, v]) => <div key={k} className="list-row"><span className="num-md tnum acc-t" style={{ width: '1.25rem', fontSize: '1rem' }}>{k}</span><span className="t-body">{v}</span></div>)}</div>}
-        {note && <p className="t-cap" style={{ margin: 0 }}>{note}</p>}
-        <div className="col gap-xs mt-s">{primary}{secondary}</div>
+      <div className="scroll">
+        <div className="col" style={{ minHeight: '100%' }}>
+          <div className="col center" style={{ flex: 1, padding: 'calc(var(--sat) + 1.5rem) 1.5rem 1.5rem', minHeight: 'min(40vh, 300px)' }}>{art}</div>
+          <div className="col gap-m" style={{ padding: '0 1.5rem calc(var(--sab) + 1rem)' }}>
+            <h1 className="t-large" style={{ margin: 0 }}>{title}</h1>
+            <p className="t-sub" style={{ margin: 0, fontSize: '1.0625rem' }}>{text}</p>
+            {list && <div className="list no-icons">{list.map(([k, v]) => <div key={k} className="list-row"><span className="num-md tnum acc-t" style={{ width: '1.25rem', fontSize: '1rem', flex: 'none' }}>{k}</span><span className="t-body grow" style={{ minWidth: 0 }}>{v}</span></div>)}</div>}
+            {note && <p className="t-cap" style={{ margin: 0 }}>{note}</p>}
+            <div className="col gap-xs mt-s">{primary}{secondary}</div>
+          </div>
+        </div>
       </div>
     </div>
   );

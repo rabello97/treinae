@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { useNav } from '../../nav/nav';
 import { useStore, LIVE } from '../../store';
-import { Screen, Btn, Tap, Chip, Empty, Sk } from '../../ui/kit';
+import { Screen, Btn, Tap, Chip, Empty, Sk, DateInput } from '../../ui/kit';
 import Icon from '../../ui/Icon';
 import { useRemote } from '../../api/remote';
 import { MEASURE_FIELDS, fieldOf, fmtNum, fmtDelta, fmtDate, summarize, series } from '../../lib/measures';
@@ -158,7 +158,7 @@ export function MeasureAdd() {
   return (
     <Screen title="Registrar medidas" backLabel="Medidas" footer={<Btn full disabled={!filled.length} onClick={save}>{filled.length ? `Salvar ${filled.length} ${filled.length === 1 ? 'medida' : 'medidas'}` : 'Preencha pelo menos uma'}</Btn>}>
       <div className="section col gap-m" style={{ marginTop: '.5rem' }}>
-        <div className="field"><label htmlFor="m-date">Data</label><input id="m-date" className="input" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value || today())} /></div>
+        <div className="field"><label htmlFor="m-date">Data</label><DateInput id="m-date" value={date} max={today()} onChange={(v) => setDate(v || today())} /></div>
         <div className="card row" style={{ alignItems: 'flex-start', background: 'var(--acc-soft)' }}>
           <Icon name="info" size={20} className="acc-t" />
           <span className="t-sub">Meça de manhã, antes de comer, com a fita firme sem apertar. Em cinza, o seu último valor.</span>

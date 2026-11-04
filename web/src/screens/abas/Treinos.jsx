@@ -241,7 +241,7 @@ function EditRow({ item, onDragEnd, onRemove }) {
   return (
     <Reorder.Item value={item} className="reorder-row" onDragEnd={onDragEnd} dragListener={false} dragControls={controls} whileDrag={{ scale: 1.03, boxShadow: 'var(--shadow)' }} transition={springOr(SPRING.default)} style={{ listStyle: 'none' }}>
       <ExArt id={ex.id} size={44} radius={10} />
-      <span className="grow col" style={{ gap: 2 }}><span className="t-h3 ell">{ex.name}</span><span className="t-cap tnum">{item.target}</span></span>
+      <span className="grow col" style={{ gap: 2, minWidth: 0 }}><span className="t-h3 clamp2">{ex.name}</span><span className="t-cap tnum">{item.target}</span></span>
       <Tap className="grip" onClick={onRemove} aria-label={`Remover ${ex.name}`} style={{ color: 'var(--danger)', cursor: 'pointer' }}><Icon name="trash" size={18} /></Tap>
       <span className="grip" aria-label="Arrastar para reordenar" onPointerDown={(e) => { haptics.tap(); controls.start(e); }}><Icon name="grip" size={22} stroke={3} /></span>
     </Reorder.Item>
