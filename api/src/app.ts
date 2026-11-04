@@ -22,7 +22,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
-  const origins = [config.APP_URL, ...config.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean)];
+  // origem do navegador nunca tem barra no fim: "https://x.app/" na variável viraria bloqueio de CORS
+  const origins = [config.APP_URL, ...config.CORS_ORIGINS.split(',')].map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean);
   await app.register(cors, {
     origin: config.NODE_ENV === 'production' ? origins : true,
     credentials: false,
