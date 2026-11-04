@@ -1,8 +1,8 @@
 // Dados de exemplo. Tudo aqui é substituído pela API quando houver backend.
 
 export const DEFAULT_PROFILES = [
-  { id: 'rodrigo', name: 'Rodrigo', sex: 'M', palette: 'lima', level: 'Intermediário', goal: 'Ganhar massa muscular', days: 4, weekdays: [1, 2, 4, 6], minutes: 60, place: 'academia', streak: 5, owner: true },
-  { id: 'bruna', name: 'Bruna', sex: 'F', palette: 'orquidea', level: 'Iniciante', goal: 'Condicionamento geral', days: 3, weekdays: [1, 3, 5], minutes: 45, place: 'casa', streak: 2 },
+  { id: 'rodrigo', name: 'Rodrigo', sex: 'M', weightKg: 78.4, palette: 'lima', level: 'Intermediário', goal: 'Ganhar massa muscular', days: 4, weekdays: [1, 2, 4, 6], minutes: 60, place: 'academia', streak: 5, owner: true },
+  { id: 'bruna', name: 'Bruna', sex: 'F', weightKg: 61, palette: 'orquidea', level: 'Iniciante', goal: 'Condicionamento geral', days: 3, weekdays: [1, 3, 5], minutes: 45, place: 'casa', streak: 2 },
 ];
 
 const set = (kg, reps, n) => Array.from({ length: n }, () => ({ kg, reps, done: false }));
@@ -60,10 +60,10 @@ export const RECORDS = [
 export const HISTORY_DAYS = { 3: 'A', 5: 'B', 7: 'C', 10: 'A', 12: 'B', 14: 'D', 17: 'A', 19: 'C', 21: 'B', 24: 'D', 26: 'A', 28: 'C', 31: 'B' };
 
 export const SESSIONS = [
-  { id: 's1', plan: 'B', date: 'Sexta, 31 out', duration: '52:10', volume: 6120, sets: '17/17', records: 1, feel: 'Ok' },
-  { id: 's2', plan: 'C', date: 'Terça, 28 out', duration: '61:40', volume: 9840, sets: '24/24', records: 2, feel: 'Pesado' },
-  { id: 's3', plan: 'A', date: 'Domingo, 26 out', duration: '48:12', volume: 5991, sets: '19/19', records: 3, feel: 'Ok' },
-  { id: 's4', plan: 'D', date: 'Sexta, 24 out', duration: '41:05', volume: 2880, sets: '14/14', records: 0, feel: 'Fácil' },
+  { id: 's1', plan: 'B', date: 'Sexta, 31 out', duration: '52:10', volume: 6120, sets: '17/17', records: 1, feel: 'Ok', kcal: 190, energy: { kcal: 190, low: 140, high: 240, work_minutes: 10, rest_minutes: 38, body_kg: 78.4, body_kg_assumed: false } },
+  { id: 's2', plan: 'C', date: 'Terça, 28 out', duration: '61:40', volume: 9840, sets: '24/24', records: 2, feel: 'Pesado', kcal: 230, energy: { kcal: 230, low: 170, high: 290, work_minutes: 12, rest_minutes: 46, body_kg: 78.4, body_kg_assumed: false } },
+  { id: 's3', plan: 'A', date: 'Domingo, 26 out', duration: '48:12', volume: 5991, sets: '19/19', records: 3, feel: 'Ok', kcal: 180, energy: { kcal: 180, low: 135, high: 225, work_minutes: 10, rest_minutes: 36, body_kg: 78.4, body_kg_assumed: false } },
+  { id: 's4', plan: 'D', date: 'Sexta, 24 out', duration: '41:05', volume: 2880, sets: '14/14', records: 0, feel: 'Fácil', kcal: 145, energy: { kcal: 145, low: 110, high: 180, work_minutes: 8, rest_minutes: 29, body_kg: 78.4, body_kg_assumed: false } },
 ];
 
 // Alimentos (por porção padrão).

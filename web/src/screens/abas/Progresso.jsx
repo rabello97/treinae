@@ -1,3 +1,4 @@
+import { EnergyCard } from '../../ui/Energy';
 import { useState } from 'react';
 import { motion } from 'motion/react';
 import { useNav } from '../../nav/nav';
@@ -144,7 +145,7 @@ export function History() {
   const byDay = LIVE ? Object.fromEntries((cal?.items || []).map((x) => [+x.date.slice(8), x])) : null;
   const isMock = !LIVE && offset === -1;
   const count = LIVE ? cal?.count ?? 0 : isMock ? Object.keys(HISTORY_DAYS).length : offset === 0 ? 1 : 0;
-  const sessions = LIVE ? (list?.items || []).map((x) => { const d = new Date(x.started_at); return { id: x.id, plan: x.workout_code || '—', name: x.workout_name || 'Treino livre', date: `${WDL[d.getDay()]}, ${d.getDate()} ${MON[d.getMonth()]}`, duration: mmss(x.duration_seconds), records: x.records }; })
+  const sessions = LIVE ? (list?.items || []).map((x) => { const d = new Date(x.started_at); return { id: x.id, plan: x.workout_code || '—', name: x.workout_name || 'Treino livre', date: `${WDL[d.getDay()]}, ${d.getDate()} ${MON[d.getMonth()]}`, duration: mmss(x.duration_seconds), records: x.records, kcal: x.kcal_estimate }; })
     : SESSIONS.map((ss) => ({ ...ss, name: PLAN.find((x) => x.id === ss.plan).name }));
   return (
     <Screen large title="Histórico">
@@ -177,7 +178,7 @@ export function History() {
             return (
               <Tap key={ss.id} className="list-row" onClick={() => nav.push('session', { id: ss.id })}>
                 <span className="ri" style={{ font: '750 .9375rem var(--font-display)' }}>{ss.plan}</span>
-                <span className="grow col" style={{ gap: 2 }}><span className="t-body" style={{ fontWeight: 500 }}>{ss.name}</span><span className="t-cap">{ss.date} · {ss.duration}</span></span>
+                <span className="grow col" style={{ gap: 2 }}><span className="t-body" style={{ fontWeight: 500 }}>{ss.name}</span><span className="t-cap tnum">{ss.date} · {ss.duration}{ss.kcal ? ` · ~${ss.kcal}\u00a0kcal` : ''}</span></span>
                 {ss.records > 0 && <span className="chip sm tint"><Icon name="trophy" size={12} />{ss.records}</span>}
                 <Icon name="fwd" size={18} className="chev" />
               </Tap>
@@ -202,6 +203,7 @@ export function Session({ id = 's3' }) {
           <div className="stat"><span className="num-md tnum">{r.sets_done}/{r.sets_planned || r.sets_done}</span><span className="t-cap">Séries</span></div>
           <div className="stat"><span className="num-md tnum">{FEEL[r.feel] || '—'}</span><span className="t-cap">Como foi</span></div>
         </div>
+        <div className="section"><EnergyCard energy={r.energy} compact /></div>
         <div className="section">
           <div className="section-h"><span className="t-h2">Exercícios</span></div>
           <div className="list">
@@ -230,6 +232,7 @@ export function Session({ id = 's3' }) {
         <div className="stat"><span className="num-md tnum">{ss.sets}</span><span className="t-cap">Séries</span></div>
         <div className="stat"><span className="num-md tnum">{ss.feel}</span><span className="t-cap">Como foi</span></div>
       </div>
+      <div className="section"><EnergyCard energy={ss.energy} compact /></div>
       <div className="section">
         <div className="section-h"><span className="t-h2">Exercícios</span></div>
         <div className="list">

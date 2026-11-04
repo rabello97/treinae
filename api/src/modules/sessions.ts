@@ -9,6 +9,7 @@ import {
 import { authenticate, profileAccess } from '../plugins/auth.js';
 import { bestSet, est1rm, isBetter, nextTarget, nextLevel, volumeOf, variationMove, type Level, type SessionPerf } from '../domain/rules.js';
 import { eligibleExercises } from '../domain/planner.js';
+import { estimateEnergy, type EnergyEstimate } from '../domain/energy.js';
 import { levelInfo, streakFor } from '../domain/stats.js';
 import { addDays, localDate } from '../lib/time.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
@@ -59,10 +60,23 @@ async function recomputeTotals(sid: string) {
   await db.update(sessions).set({ volumeKg: volumeOf(sets), setsDone: sets.length, lastActivityAt: last ?? undefined, updatedAt: new Date() }).where(eq(sessions.id, sid));
 }
 
+// Gasto calórico médio estimado (só exibição; não entra na meta de calorias)
+async function energyFor(list: { id: string; startedAt: Date; finishedAt: Date | null }[], profile: { weightKg: number | null; sex: string | null }) {
+  const out = new Map<string, EnergyEstimate | null>();
+  if (!list.length) return out;
+  const rows = await db.select({ sid: sessionSets.sessionId, exerciseId: sessionSets.exerciseId, kg: sessionSets.kg, reps: sessionSets.reps, doneAt: sessionSets.doneAt, timed: exercises.timed })
+    .from(sessionSets).innerJoin(exercises, eq(exercises.id, sessionSets.exerciseId)).where(inArray(sessionSets.sessionId, list.map((x) => x.id)));
+  for (const s of list) {
+    const sets = rows.filter((r) => r.sid === s.id).map((r) => ({ exerciseId: r.exerciseId, kg: r.kg, reps: r.reps, doneAt: r.doneAt, timed: !!r.timed }));
+    out.set(s.id, estimateEnergy({ sets, bodyKg: profile.weightKg, sex: profile.sex, startedAt: s.startedAt, finishedAt: s.finishedAt }));
+  }
+  return out;
+}
+
 type FinishSummary = {
   session_id: string; volume_kg: number; duration_seconds: number; sets_done: number; sets_planned: number;
   records: { exercise_id: string; name: string; kg: number; reps: number; delta_kg: number | null; previous: string | null }[];
-  streak_days: number; level_up: { from: string; to: string } | null;
+  streak_days: number; level_up: { from: string; to: string } | null; energy: EnergyEstimate | null;
   next_targets: { exercise_id: string; name: string; from_kg: number | null; to_kg: number | null; reason: string; to_exercise_id?: string; to_name?: string }[];
 };
 
@@ -166,6 +180,7 @@ export async function finishSession(sid: string, finishedAt: Date, feel?: string
   return {
     session_id: sid, volume_kg: Math.round(fresh.volumeKg), duration_seconds: fresh.durationS, sets_done: fresh.setsDone, sets_planned: fresh.setsPlanned,
     records, streak_days: await streakFor(freshProfile), level_up: levelUp, next_targets: nextTargets,
+    energy: (await energyFor([fresh], freshProfile)).get(sid) ?? null,
   };
 }
 
@@ -191,6 +206,7 @@ export async function sessionDetail(sid: string) {
     started_at: s.startedAt, finished_at: s.finishedAt, duration_seconds: s.durationS, volume_kg: Math.round(s.volumeKg),
     sets_done: s.setsDone, sets_planned: s.setsPlanned, feel: s.feel, records: recs.filter((r) => r.previousKg != null || r.previousReps != null).length,
     exercises: [...groups.values()].sort((a, b) => a.position - b.position),
+    energy: (await energyFor([s], (await db.select().from(profiles).where(eq(profiles.id, s.profileId)))[0])).get(s.id) ?? null,
   };
 }
 
@@ -314,11 +330,12 @@ export async function sessionRoutes(app: FastifyInstance) {
     const rows = await db.select().from(sessions).where(and(...where)).orderBy(desc(sessions.startedAt)).limit(req.query.limit);
     const recs = rows.length ? await db.select({ sid: personalRecords.sessionId, n: sql<number>`count(*)::int` }).from(personalRecords)
       .where(and(inArray(personalRecords.sessionId, rows.map((x) => x.id)), sql`${personalRecords.previousKg} is not null or ${personalRecords.previousReps} is not null`)).groupBy(personalRecords.sessionId) : [];
+    const energy = await energyFor(rows, profile);
     return {
       items: rows.map((x) => ({
         id: x.id, status: x.status, workout_code: x.workoutCode, workout_name: x.workoutName, started_at: x.startedAt, date: localDate(x.startedAt, profile.tz),
         duration_seconds: x.durationS, volume_kg: Math.round(x.volumeKg), sets_done: x.setsDone, sets_planned: x.setsPlanned, feel: x.feel,
-        records: recs.find((r) => r.sid === x.id)?.n ?? 0,
+        records: recs.find((r) => r.sid === x.id)?.n ?? 0, kcal_estimate: energy.get(x.id)?.kcal ?? null,
       })),
       next_before: rows.length === req.query.limit ? rows.at(-1)!.startedAt : null,
     };

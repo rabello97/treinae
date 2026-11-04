@@ -471,6 +471,7 @@ exercise (catálogo global) ─< exercise_media
 | **Recorde** | Maior kg com reps ≥ rep_min da meta; empate de kg → mais reps. Também compara 1RM estimado. |
 | **Mapa muscular** | Séries efetivas por grupo na semana (principal = 1, secundário = 0,5). |
 | **Meta calórica** | Mifflin-St Jeor × fator de atividade (1,375 a 1,55 pelos dias) ± objetivo (−15 % emagrecer, +10 % massa). |
+| **Gasto médio estimado do treino** | Só exibição (não entra na meta, que já considera os dias de treino). MET × peso × tempo: série = reps × 3 s com MET 3 + 4 × (carga ÷ 1RM Epley do exercício na sessão), peso do corpo = 60 %, prancha = 4; descanso entre séries (até 5 min) com MET 1,8; +8 % EPOC. Faixa ±25 %. Sem peso no perfil: 62 kg (F), 78 kg (M), 70 kg. Volta como `energy` em `POST /sessions/{sid}/finish` e `GET /sessions/{sid}`, e `kcal_estimate` na lista de sessões. Mesma regra em `web/src/lib/energy.js` para offline. |
 | **Limitação temporária** | Dor forte → região bloqueada 14 dias no gerador e nos substitutos. |
 
 ---

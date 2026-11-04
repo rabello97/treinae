@@ -7,6 +7,9 @@ import { Cover } from '../../ui/Overlay';
 import { Btn, Seg, CountUp } from '../../ui/kit';
 import Icon from '../../ui/Icon';
 import { haptics } from '../../lib/haptics';
+import { estimateWorkout } from '../../lib/energy';
+import { exById } from '../../data/exercises';
+import { EnergyCard } from '../../ui/Energy';
 import { SPRING, springOr, prefersReducedMotion } from '../../lib/physics';
 
 // Confete curto e contido, disparado junto com o haptic de conquista.
@@ -53,6 +56,9 @@ export default function FinishCover({ entryKey }) {
     const best = Math.max(0, ...e.sets.filter((x) => !w || x.done).map((x) => x.kg || 0));
     return best > lastKg && lastKg > 0 ? { ex: e.ex, best, diff: +(best - lastKg).toFixed(1) } : null;
   }).filter(Boolean);
+  // gasto médio estimado: do servidor quando houver; senão a mesma conta feita no aparelho
+  const [localEnergy] = useState(() => (w ? estimateWorkout(w, profile, exById) : { kcal: 180, low: 135, high: 225, work_minutes: 10, rest_minutes: 39, body_kg: 78.4, body_kg_assumed: false }));
+  const energy = summary?.energy ?? localEnergy;
   const records = summary ? summary.records.map((r) => ({ ex: r.exercise_id, best: r.kg, diff: r.delta_kg ?? 0 })) : localRecords;
 
   useEffect(() => { const t = setTimeout(() => (records.length ? haptics.record() : haptics.success()), 350); return () => clearTimeout(t); }, [summary]);
@@ -89,6 +95,7 @@ export default function FinishCover({ entryKey }) {
               <Stat label="Séries feitas" value={<>{st.done}<small className="t-cap">/{st.total}</small></>} />
               <Stat label="Recordes" value={<span className="acc-t">{records.length}</span>} />
             </div>
+            <div className="section"><EnergyCard energy={energy} /></div>
 
             {records.length > 0 && (
               <div className="section">

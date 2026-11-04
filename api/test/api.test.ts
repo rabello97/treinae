@@ -238,6 +238,13 @@ describe('treino offline, recordes e progressão', () => {
     expect(recs.find((r: any) => r.exercise_id === 'supino-reto').kg).toBe(sup.to_kg);
     const hist = (await c.get(`/profiles/${profileId}/sessions`)).body.items;
     expect(hist).toHaveLength(3);
+    // gasto médio estimado: faixa coerente, igual no resumo, no detalhe e no histórico
+    const en = first.summary.energy;
+    expect(en.kcal).toBeGreaterThan(50);
+    expect(en.low).toBeLessThan(en.kcal);
+    expect(en.high).toBeGreaterThan(en.kcal);
+    expect((await c.get(`/sessions/${first.sid}`)).body.energy.kcal).toBe(en.kcal);
+    expect(hist.find((h: any) => h.id === first.sid).kcal_estimate).toBe(en.kcal);
   });
 
   it('"pesado" mantém a carga', async () => {

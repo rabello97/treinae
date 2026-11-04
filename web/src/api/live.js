@@ -13,7 +13,7 @@ export const MEAL_KEY = { 'Café da manhã': 'cafe', 'Almoço': 'almoco', Lanche
 export const MEAL_SLOT = Object.fromEntries(Object.entries(MEAL_KEY).map(([k, v]) => [v, k]));
 
 export const mapProfile = (p) => ({
-  id: p.id, name: p.name, sex: p.sex, heightCm: p.height_cm, palette: p.palette, level: p.level, levelProgress: p.level_progress,
+  id: p.id, name: p.name, sex: p.sex, heightCm: p.height_cm, weightKg: p.weight_kg, palette: p.palette, level: p.level, levelProgress: p.level_progress,
   goal: GOAL_LABEL[p.goal] || null, goalKey: p.goal, days: p.days_per_week, weekdays: p.training_weekdays, minutes: p.minutes_per_session,
   place: p.place, homeEquipment: p.home_equipment, limitations: p.limitations, streak: p.streak_days, owner: p.is_owner, role: p.role,
   healthConsent: p.health_consent, onboarded: p.onboarded, hasPlan: p.has_plan, units: p.units, rest: p.default_rest_seconds,

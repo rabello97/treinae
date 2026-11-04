@@ -211,7 +211,7 @@ export function StoreProvider({ children }) {
         const e = w.exercises[exIdx], before = e.sets[setIdx], after = { ...before, ...patch };
         if (!after.setId) after.setId = live.uuid();
         // atualização funcional: várias edições seguidas (aplicar nas próximas) não se sobrescrevem
-        up((p) => ({ workout: { ...p.workout, exercises: p.workout.exercises.map((x, i) => (i !== exIdx ? x : { ...x, sets: x.sets.map((y, j) => (j === setIdx ? { ...y, ...patch, setId: after.setId } : y)) })) } }));
+        up((p) => ({ workout: { ...p.workout, exercises: p.workout.exercises.map((x, i) => (i !== exIdx ? x : { ...x, sets: x.sets.map((y, j) => (j === setIdx ? { ...y, ...patch, setId: after.setId, ...('done' in patch ? { doneAt: patch.done ? (y.done ? y.doneAt : Date.now()) : undefined } : {}) } : y)) })) } }));
         if (!LIVE) return;
         const setId = after.setId;
         if (after.done) live.saveSet(w.sessionId, setId, { exercise_id: e.ex, order: exIdx, set_index: setIdx, kg: after.kg || 0, reps: after.reps || 0 });
