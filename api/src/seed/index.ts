@@ -89,7 +89,8 @@ export async function seedFoods() {
 }
 
 export async function seedLegal() {
-  for (const d of LEGAL) await db.insert(legalDocuments).values(d).onConflictDoNothing();
+  // mesma versão: corrige o texto (ajustes de redação); mudança de conteúdo pede versão nova
+  for (const d of LEGAL) await db.insert(legalDocuments).values(d).onConflictDoUpdate({ target: [legalDocuments.slug, legalDocuments.version], set: { title: d.title, sections: d.sections } });
 }
 
 export async function seedAll() {

@@ -17,7 +17,7 @@ export const LEGAL = [
     { title: 'Para que usamos', body: 'Só para montar, ajustar e mostrar seus treinos e sua evolução. Dados de saúde são dados pessoais sensíveis, tratados com base no seu consentimento (LGPD, art. 11), dado por cada pessoa para o próprio perfil.' },
     { title: 'Com quem compartilhamos', body: 'Com provedores de infraestrutura e de IA estritamente necessários para o funcionamento do app, sob contrato e sem uso dos dados para treinar modelos. Para a IA enviamos só o mínimo necessário, sem nome nem e-mail. Não vendemos seus dados.' },
     { title: 'Como protegemos', body: 'Conexão criptografada, respostas da anamnese e exportações criptografadas no banco, e acesso a cada perfil restrito às contas autorizadas.' },
-    { title: 'Seus direitos', body: 'Acessar, corrigir, exportar e excluir seus dados, e revogar consentimentos, direto no app ou pelo e-mail privacidade@treinae.app.' },
+    { title: 'Seus direitos', body: 'Acessar, corrigir, exportar e excluir seus dados, e revogar consentimentos, direto no app ou pelo e-mail rodrigo.azevedo.rabello@gmail.com.' },
     { title: 'Retenção', body: 'Mantemos seus dados enquanto a conta existir. Ao excluir a conta, o acesso é bloqueado na hora e apagamos tudo em até 30 dias, exceto o que a lei exigir guardar.' },
   ] },
 ];

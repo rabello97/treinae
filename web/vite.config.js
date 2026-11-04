@@ -44,6 +44,7 @@ export default defineConfig(({ mode }) => ({
             // tudo do app fica em cache: o treino funciona sem internet
             globPatterns: ['**/*.{js,css,html,svg,png,jpg,woff2,webmanifest}'],
             navigateFallback: 'index.html',
+            navigateFallbackDenylist: [/\/(privacidade|termos)\.html$/],   // páginas públicas abrem como página, não como app
             cleanupOutdatedCaches: true,
             // push e clique na notificação
             importScripts: ['push-sw.js'],

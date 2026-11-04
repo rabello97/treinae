@@ -422,8 +422,8 @@ export function Help() {
       </div>
       <div className="section">
         <div className="list">
-          <Row icon="mail" iconKind="acc" title="Falar com o suporte" sub="Respondemos em até 1 dia útil" onClick={() => { location.href = 'mailto:suporte@treinae.app'; }} />
-          <Row icon="alert" title="Reportar um problema" sub="Anexamos as informações do aparelho" onClick={() => { location.href = 'mailto:suporte@treinae.app?subject=Problema%20no%20app'; }} />
+          <Row icon="mail" iconKind="acc" title="Falar com o suporte" sub="Respondemos em até 1 dia útil" onClick={() => { location.href = 'mailto:rodrigo.azevedo.rabello@gmail.com'; }} />
+          <Row icon="alert" title="Reportar um problema" sub="Anexamos as informações do aparelho" onClick={() => { location.href = 'mailto:rodrigo.azevedo.rabello@gmail.com?subject=Problema%20no%20app'; }} />
         </div>
       </div>
     </Screen>
@@ -442,7 +442,7 @@ const DOCS = {
     ['Quais dados coletamos', 'Dados de cadastro (nome, e-mail), respostas da anamnese (idade, sexo, medidas, limitações, prontidão para atividade física), treinos e refeições registrados.'],
     ['Para que usamos', 'Só para montar, ajustar e mostrar seus treinos e sua evolução. Dados de saúde são tratados como dados pessoais sensíveis, com base no seu consentimento (LGPD, art. 11).'],
     ['Com quem compartilhamos', 'Com provedores de infraestrutura e de IA estritamente necessários para o funcionamento do app, sob contrato. Não vendemos seus dados.'],
-    ['Seus direitos', 'Acessar, corrigir, exportar e excluir seus dados, e revogar consentimentos, direto no app ou pelo e-mail privacidade@treinae.app.'],
+    ['Seus direitos', 'Acessar, corrigir, exportar e excluir seus dados, e revogar consentimentos, direto no app ou pelo e-mail rodrigo.azevedo.rabello@gmail.com.'],
     ['Retenção', 'Mantemos seus dados enquanto a conta existir. Ao excluir a conta, apagamos tudo em até 30 dias, exceto o que a lei exigir guardar.'],
   ] },
 };
