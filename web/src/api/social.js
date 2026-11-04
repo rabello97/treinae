@@ -11,6 +11,15 @@ const loadScript = (src) => new Promise((res, rej) => {
   document.head.appendChild(s);
 });
 
+// Botão oficial do Google (mais confiável que o One Tap: não some depois de fechado
+// e funciona no Safari). Desenha o botão dentro de `el` e chama onToken com o id_token.
+export async function renderGoogleButton(el, onToken, width) {
+  await loadScript('https://accounts.google.com/gsi/client');
+  window.google.accounts.id.initialize({ client_id: GOOGLE, callback: (r) => r.credential && onToken({ idToken: r.credential }), ux_mode: 'popup' });
+  el.innerHTML = '';
+  window.google.accounts.id.renderButton(el, { type: 'standard', theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', logo_alignment: 'center', locale: 'pt-BR', width: Math.min(400, Math.round(width)) });
+}
+
 export async function socialIdToken(provider) {
   if (provider === 'google') {
     await loadScript('https://accounts.google.com/gsi/client');

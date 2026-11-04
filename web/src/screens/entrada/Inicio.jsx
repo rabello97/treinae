@@ -3,7 +3,7 @@ import { motion, useMotionValue, animate } from 'motion/react';
 import { useNav, useWidth } from '../../nav/nav';
 import { useStore, LIVE } from '../../store';
 import * as live from '../../api/live';
-import { socialIdToken, socialAvailable } from '../../api/social';
+import { socialIdToken, socialAvailable, renderGoogleButton } from '../../api/social';
 import { Screen, Btn, Tap, Avatar, ExArt } from '../../ui/kit';
 import Icon from '../../ui/Icon';
 import Logo, { AppIcon } from '../../ui/Logo';
@@ -157,6 +157,23 @@ function WelcomeArt({ kind, active }) {
   );
 }
 
+// Botão oficial do Google, do tamanho dos outros botões
+function GoogleOfficial({ busy, onToken }) {
+  const ref = useRef(null);
+  const cb = useRef(onToken); cb.current = onToken;
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (el) renderGoogleButton(el, (t) => cb.current(t), el.getBoundingClientRect().width || 320).catch(() => setFailed(true));
+  }, []);
+  if (failed) return <p className="t-cap center">Não deu para carregar o login do Google. Use o e-mail.</p>;
+  return (
+    <div style={{ position: 'relative', minHeight: 44, display: 'flex', justifyContent: 'center', opacity: busy ? 0.5 : 1, pointerEvents: busy ? 'none' : 'auto' }}>
+      <div ref={ref} style={{ width: '100%', display: 'flex', justifyContent: 'center' }} aria-label="Continuar com Google" />
+    </div>
+  );
+}
+
 // ---------------- Entrar / criar conta ----------------
 export function Auth({ mode = 'signup' }) {
   const nav = useNav();
@@ -165,20 +182,24 @@ export function Auth({ mode = 'signup' }) {
   const login = mode === 'login';
   // Integração real: Sign in with Apple JS e Google Identity Services (ambos funcionam em PWA).
   const { s, showToast } = useStore();
+  const finish = async (provider, { idToken, nonce }) => {
+    setBusy(provider);
+    try {
+      live.session.set(await live.post(`/auth/${provider}`, { id_token: idToken, ...(nonce ? { nonce } : {}) }, { auth: false }));
+      const b = await act.reloadAll();
+      setBusy(null);
+      if (b) routeAfterLogin(nav, { ...s, account: { email: b.me.email }, consent: b.me.consents.needs_acceptance ? null : {}, profiles: b.profiles }, act);
+    } catch (e) {
+      setBusy(null);
+      showToast(e?.status === 0 ? 'Sem conexão. Tente de novo.' : 'Não deu para entrar agora.', { icon: 'alert' });
+    }
+  };
   const social = async (provider) => {
     setBusy(provider); haptics.tap();
     if (LIVE) {
       if (!socialAvailable(provider)) { setBusy(null); showToast(`Entrar com ${provider === 'apple' ? 'Apple' : 'Google'} ainda não está disponível. Use o e-mail.`, { icon: 'alert' }); return; }
-      try {
-        const { idToken, nonce } = await socialIdToken(provider);
-        live.session.set(await live.post(`/auth/${provider}`, { id_token: idToken, ...(nonce ? { nonce } : {}) }, { auth: false }));
-        const b = await act.reloadAll();
-        setBusy(null);
-        if (b) routeAfterLogin(nav, { ...s, account: { email: b.me.email }, consent: b.me.consents.needs_acceptance ? null : {}, profiles: b.profiles }, act);
-      } catch (e) {
-        setBusy(null);
-        if (e?.code !== 'canceled') showToast(e?.status === 0 ? 'Sem conexão. Tente de novo.' : 'Não deu para entrar agora.', { icon: 'alert' });
-      }
+      try { await finish(provider, await socialIdToken(provider)); }
+      catch (e) { setBusy(null); if (e?.code !== 'canceled') showToast('Não deu para entrar agora.', { icon: 'alert' }); }
       return;
     }
     setTimeout(() => {
@@ -187,6 +208,9 @@ export function Auth({ mode = 'signup' }) {
       nav.push(login ? 'who' : 'consent');
     }, 900);
   };
+  // Apple só aparece quando estiver configurada (exige Apple Developer). Google real usa o botão oficial.
+  const showApple = socialAvailable('apple');
+  const googleOfficial = LIVE && socialAvailable('google');
   return (
     <Screen backLabel="Voltar">
       <div className="pad col gap-s" style={{ paddingTop: '1.5rem' }}>
@@ -194,8 +218,10 @@ export function Auth({ mode = 'signup' }) {
         <p className="t-sub" style={{ margin: 0 }}>{login ? 'Entre para continuar seus treinos.' : 'Leva menos de um minuto. Seus dados ficam protegidos e você pode apagar tudo quando quiser.'}</p>
       </div>
       <div className="pad col gap-s" style={{ marginTop: '2rem' }}>
-        <Btn kind="apple" full icon="apple" onClick={() => social('apple')} disabled={!!busy}>{busy === 'apple' ? 'Conectando…' : 'Continuar com Apple'}</Btn>
-        <Btn kind="social" full icon="google" onClick={() => social('google')} disabled={!!busy}>{busy === 'google' ? 'Conectando…' : 'Continuar com Google'}</Btn>
+        {showApple && <Btn kind="apple" full icon="apple" onClick={() => social('apple')} disabled={!!busy}>{busy === 'apple' ? 'Conectando…' : 'Continuar com Apple'}</Btn>}
+        {googleOfficial
+          ? <GoogleOfficial busy={busy === 'google'} onToken={(t) => finish('google', t)} />
+          : <Btn kind="social" full icon="google" onClick={() => social('google')} disabled={!!busy}>{busy === 'google' ? 'Conectando…' : 'Continuar com Google'}</Btn>}
         <Btn kind="social" full icon="mail" onClick={() => nav.push('auth-email', { mode })} disabled={!!busy}>Continuar com e-mail</Btn>
       </div>
       <div className="pad mt-xl">
