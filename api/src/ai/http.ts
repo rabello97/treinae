@@ -39,7 +39,7 @@ async function post(url: string, headers: Record<string, string>, body: unknown,
 }
 
 export function anthropicProvider(): AIProvider {
-  const model = config.AI_MODEL || 'claude-sonnet-4-5';
+  const model = config.AI_MODEL || 'claude-haiku-5-5';
   const headers = { 'x-api-key': config.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' };
   const call = (body: unknown) => post('https://api.anthropic.com/v1/messages', headers, { model, max_tokens: 2000, ...(body as object) });
   return {
