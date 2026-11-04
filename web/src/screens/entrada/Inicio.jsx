@@ -147,9 +147,9 @@ function WelcomeArt({ kind, active }) {
   );
   return (
     <div className="row" style={{ gap: 18 }}>
-      {[{ name: 'Rodrigo', palette: 'lima' }, { name: 'Bruna', palette: 'orquidea' }, { name: 'Léo', palette: 'oceano' }].map((p, k) => (
+      {[{ name: 'Rodrigo', palette: 'lima' }, { name: 'Bruna', palette: 'orquidea' }].map((p, k) => (
         <motion.div key={p.name} className="col center gap-s" initial={false} animate={{ y: active ? 0 : 24, opacity: active ? 1 : 0.3 }} transition={{ ...t, delay: active ? k * 0.08 : 0 }}>
-          <Avatar profile={p} size={k === 1 ? 84 : 68} />
+          <Avatar profile={p} size={80} />
           <span className="t-cap" style={{ color: 'var(--tx)' }}>{p.name}</span>
         </motion.div>
       ))}
@@ -157,19 +157,33 @@ function WelcomeArt({ kind, active }) {
   );
 }
 
-// Botão oficial do Google, do tamanho dos outros botões
-function GoogleOfficial({ busy, onToken }) {
-  const ref = useRef(null);
+// Google: o visual é o nosso botão (igual aos outros); o botão oficial do Google fica
+// por cima, invisível e esticado no mesmo tamanho, e é ele que recebe o toque.
+function GoogleOfficial({ busy, onToken, onFallback }) {
+  const wrap = useRef(null), slot = useRef(null);
   const cb = useRef(onToken); cb.current = onToken;
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    const el = ref.current;
-    if (el) renderGoogleButton(el, (t) => cb.current(t), el.getBoundingClientRect().width || 320).catch(() => setFailed(true));
+    const w = wrap.current, el = slot.current;
+    if (!w || !el) return;
+    let ro;
+    const fit = () => {
+      const r = w.getBoundingClientRect(), inner = el.firstElementChild;
+      if (!inner) return;
+      const iw = inner.offsetWidth, ih = inner.offsetHeight;
+      if (iw && ih) el.style.transform = `scale(${r.width / iw}, ${r.height / ih})`;
+    };
+    renderGoogleButton(el, (t) => cb.current(t), w.getBoundingClientRect().width || 320)
+      .then(() => { ro = new ResizeObserver(fit); ro.observe(w); if (el.firstElementChild) ro.observe(el.firstElementChild); [100, 500, 1500].forEach((ms) => setTimeout(fit, ms)); })
+      .catch(() => setFailed(true));
+    return () => ro?.disconnect();
   }, []);
   if (failed) return <p className="t-cap center">Não deu para carregar o login do Google. Use o e-mail.</p>;
   return (
-    <div style={{ position: 'relative', minHeight: 44, display: 'flex', justifyContent: 'center', opacity: busy ? 0.5 : 1, pointerEvents: busy ? 'none' : 'auto' }}>
-      <div ref={ref} style={{ width: '100%', display: 'flex', justifyContent: 'center' }} aria-label="Continuar com Google" />
+    <div ref={wrap} style={{ position: 'relative', opacity: busy ? 0.6 : 1, pointerEvents: busy ? 'none' : 'auto' }}>
+      <Btn kind="social" full icon="google" onClick={onFallback} tabIndex={-1} aria-hidden>{busy ? 'Conectando…' : 'Continuar com Google'}</Btn>
+      <div ref={slot} aria-label="Continuar com Google"
+        style={{ position: 'absolute', left: 0, top: 0, transformOrigin: '0 0', opacity: 0.001, colorScheme: 'light', overflow: 'hidden' }} />
     </div>
   );
 }
@@ -220,7 +234,7 @@ export function Auth({ mode = 'signup' }) {
       <div className="pad col gap-s" style={{ marginTop: '2rem' }}>
         {showApple && <Btn kind="apple" full icon="apple" onClick={() => social('apple')} disabled={!!busy}>{busy === 'apple' ? 'Conectando…' : 'Continuar com Apple'}</Btn>}
         {googleOfficial
-          ? <GoogleOfficial busy={busy === 'google'} onToken={(t) => finish('google', t)} />
+          ? <GoogleOfficial busy={busy === 'google'} onToken={(t) => finish('google', t)} onFallback={() => social('google')} />
           : <Btn kind="social" full icon="google" onClick={() => social('google')} disabled={!!busy}>{busy === 'google' ? 'Conectando…' : 'Continuar com Google'}</Btn>}
         <Btn kind="social" full icon="mail" onClick={() => nav.push('auth-email', { mode })} disabled={!!busy}>Continuar com e-mail</Btn>
       </div>
