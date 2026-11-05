@@ -390,7 +390,7 @@ function PermLayout({ art, title, text, list, note = 'Você pode mudar isso a qu
       <div className="glow-bg" />
       <div className="scroll">
         <div className="col" style={{ minHeight: '100%' }}>
-          <div className="col center" style={{ flex: 1, padding: 'calc(var(--sat) + 1.5rem) 1.5rem 1.5rem', minHeight: 'min(40vh, 300px)' }}>{art}</div>
+          <div className="col center" style={{ flex: 1, padding: 'calc(var(--sat-in) + 1.5rem) 1.5rem 1.5rem', minHeight: 'min(40vh, 300px)' }}>{art}</div>
           <div className="col gap-m" style={{ padding: '0 1.5rem calc(var(--sab) + 1rem)' }}>
             <h1 className="t-large" style={{ margin: 0 }}>{title}</h1>
             <p className="t-sub" style={{ margin: 0, fontSize: '1.0625rem' }}>{text}</p>

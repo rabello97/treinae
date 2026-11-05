@@ -77,6 +77,43 @@ export default function Stack({ id, entries, render, hidden }) {
     else run(0, { ...SPRING.default, velocity: v });
   };
 
+  // --- arrastar para voltar de qualquer ponto da tela (não só da borda) ---
+  // Só vira gesto de voltar quando o movimento é claramente para a direita; se for vertical,
+  // a rolagem segue normal. Ignora carrosséis, listas que rolam de lado, campos e controles.
+  const NO_SWIPE = 'input, textarea, select, [data-no-swipe], .seg, .grip, .reorder-row, .stepper, .pager';
+  const scrollsSideways = (el, root) => {
+    for (let e = el; e && e !== root; e = e.parentElement) {
+      if (e.scrollWidth > e.clientWidth + 1) { const o = getComputedStyle(e).overflowX; if (o === 'auto' || o === 'scroll') return true; }
+    }
+    return false;
+  };
+  const suppressClick = useRef(false);
+  const fsDown = (e) => {
+    if (entries.length < 2 || g.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (e.target.closest('.edge-swipe, ' + NO_SWIPE) || scrollsSideways(e.target, e.currentTarget)) return;
+    g.current = { px: e.clientX, py: e.clientY, x0: x.get(), t: velocityTracker(), id: e.pointerId, active: false, pending: true, fs: true };
+  };
+  const fsMove = (e) => {
+    const s = g.current; if (!s || !s.fs || s.id !== e.pointerId) return;
+    if (!s.pending) return onMove(e);
+    const dx = e.clientX - s.px, dy = e.clientY - s.py;
+    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { g.current = null; return; } // é rolagem
+    if (dx > 12 && dx > Math.abs(dy) * 1.3) {
+      s.pending = false; s.active = true; s.px = e.clientX; s.x0 = x.get();
+      popToken.current = null; anim.current?.stop();
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+      suppressClick.current = true;
+    } else if (dx < -12) { g.current = null; }
+  };
+  const fsUp = (e) => {
+    const s = g.current;
+    if (!s || !s.fs || s.id !== e.pointerId) return;
+    if (s.pending) { g.current = null; return; }
+    onUp(e);
+    setTimeout(() => { suppressClick.current = false; }, 0);
+  };
+  const fsClick = (e) => { if (suppressClick.current) { e.stopPropagation(); e.preventDefault(); suppressClick.current = false; } };
+
   const n = entries.length;
   return (
     <div className="stack" ref={ref} style={hidden ? { visibility: 'hidden' } : undefined} aria-hidden={hidden || undefined}>
@@ -92,6 +129,7 @@ export default function Stack({ id, entries, render, hidden }) {
             style={{ ...style, zIndex: i }}
             aria-hidden={!isTop || undefined}
             inert={!isTop ? '' : undefined}
+            {...(isTop && i > 0 ? { onPointerDownCapture: fsDown, onPointerMoveCapture: fsMove, onPointerUpCapture: fsUp, onPointerCancelCapture: fsUp, onClickCapture: fsClick } : {})}
           >
             <ScreenCtx.Provider value={{ canBack: i > 0, stackId: id, isTop, params: e.params }}>
               {render(e, isTop)}

@@ -101,7 +101,7 @@ function ExecBody({ close, grab, onFinish }) {
       </div>
 
       <div className="scroll">
-        <div style={{ height: 'calc(var(--sat) + 3.25rem)' }} />
+        <div style={{ height: 'calc(var(--sat-in) + 3.25rem)' }} />
         <HeroCarousel />
 
         <div className="pad mt-m">

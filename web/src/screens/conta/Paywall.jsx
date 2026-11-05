@@ -49,7 +49,7 @@ export default function PaywallCover({ entryKey, reason }) {
           <div {...grab} style={{ ...grab.style, position: 'absolute', top: 0, left: 0, right: 0, height: 'calc(var(--sat) + 3rem)', zIndex: 40 }} />
           <Tap className="close-btn" style={{ position: 'absolute', top: 'calc(var(--sat) + .5rem)', right: '1rem', zIndex: 41 }} onClick={() => close(0)} aria-label="Fechar"><Icon name="x" size={16} stroke={2.4} /></Tap>
           <div className="scroll">
-            <div style={{ height: 'calc(var(--sat) + 2.5rem)' }} />
+            <div style={{ height: 'calc(var(--sat-in) + 2.5rem)' }} />
             <div className="col center gap-m pad">
               <motion.div initial={{ scale: 0.7, rotate: -8, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={springOr({ type: 'spring', bounce: 0.35, duration: 0.6 })}><AppIcon size={76} /></motion.div>
               <h1 className="t-hero" style={{ margin: 0, textAlign: 'center' }}>{reason === 'familia' ? 'Treinem juntos' : 'Treinaê Premium'}</h1>

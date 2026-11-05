@@ -80,7 +80,7 @@ export default function FinishCover({ entryKey }) {
           <div className="glow-bg" />
           <div className="scroll">
             <Confetti />
-            <div style={{ height: 'calc(var(--sat) + 2rem)' }} />
+            <div style={{ height: 'calc(var(--sat-in) + 2rem)' }} />
             <motion.div className="finish-check" initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={springOr({ type: 'spring', bounce: 0.45, duration: 0.6, delay: 0.15 })}>
               <Icon name="check" size={46} stroke={3} />
             </motion.div>

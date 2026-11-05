@@ -37,6 +37,7 @@
   /* safe areas reais do aparelho; a moldura de desktop simula as do iPhone */
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
+  --sat-in: var(--sat); /* espaço do topo dentro das áreas que rolam (0 no app instalado, ver abaixo) */
 
   --tab-h: 3.5rem;
   --color-ease: 220ms ease;
@@ -175,7 +176,7 @@ svg { display: block; }
   overscroll-behavior-y: contain; scrollbar-width: none;
 }
 .scroll::-webkit-scrollbar { display: none; }
-.scroll-pad-top { height: calc(var(--sat) + 2.75rem); }
+.scroll-pad-top { height: calc(var(--sat-in) + 2.75rem); }
 .scroll-pad-bottom { height: calc(var(--sab) + 2rem); }
 .has-tabs .scroll-pad-bottom { height: calc(var(--sab) + var(--tab-h) + 1.5rem); }
 .has-mini .scroll-pad-bottom { height: calc(var(--sab) + var(--tab-h) + 5.25rem); }
@@ -693,7 +694,7 @@ textarea.input { height: 6rem; padding: .875rem 1rem; resize: none; line-height:
 .t-h2 { font-size: 1.1875rem; letter-spacing: -0.022em; font-weight: 720; }
 .t-large { letter-spacing: -0.032em; }
 .large-title { padding: .375rem var(--gut) .875rem; }
-.scroll-pad-top { height: calc(var(--sat) + 3rem); }
+.scroll-pad-top { height: calc(var(--sat-in) + 3rem); }
 
 /* ---- superfícies: gradiente sutil + borda de luz + sombra ---- */
 .card, .list, .stat, .opt, .tile, .plan-card, .reorder-row {
@@ -891,3 +892,17 @@ textarea.input { height: 6rem; padding: .875rem 1rem; resize: none; line-height:
 @media (max-height: 700px) { .welcome-art > * { transform: scale(.82); } }
 @media (max-height: 600px) { .welcome-art > * { transform: scale(.68); } .pager-page .t-hero { font-size: 1.875rem; } }
 @media (max-width: 340px) { .seg button { font-size: .75rem; padding: 0 .125rem; } }
+
+/* ---------- App instalado no iPhone (iOS 26) ----------
+   1) O iOS entrega uma área de tela mais baixa (sem a altura da barra de status) e corta o que é
+      fixo nesse ponto: sobra uma faixa embaixo. Com a página pelo menos da altura da tela,
+      ele passa a usar a tela inteira. O min() evita rolagem quando a barra de status é opaca.
+   2) O iOS desfoca o topo de qualquer área com rolagem que começa embaixo da barra de status
+      (efeito Liquid Glass). As áreas que rolam passam a começar abaixo dela. */
+@media (display-mode: standalone) {
+  html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px))); }
+  :root { --sat-in: 0px; }
+  .screen > .scroll { margin-top: var(--sat); }
+}
+/* rolagem vertical não disputa o gesto de voltar (horizontal) */
+.scroll { touch-action: pan-y; }
