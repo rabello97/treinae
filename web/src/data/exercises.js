@@ -3,6 +3,7 @@
 // livres) entra na biblioteca e pode ser adicionado ao treino. `fig` é a ilustração reserva.
 // place: 'casa' | 'academia' | 'ambos'
 import CATALOG_EXTRA from './catalog-extra.json';
+import CURATED_PATTERNS from './curated-patterns.json';
 
 export const EXERCISES = [
   // Peito
@@ -124,7 +125,7 @@ export const EXERCISES = [
 // exercícios do catálogo base que também fazem parte das cadeias
 const CHAIN_OF = { 'flexao-inclinada': ['flexao', 0], flexao: ['flexao', 1], 'flexao-diamante': ['flexao', 3], 'mergulho-banco': ['mergulho', 0], afundo: ['pernas', 1], prancha: ['core', 0] };
 for (const e of EXERCISES) if (CHAIN_OF[e.id]) [e.chain, e.step] = CHAIN_OF[e.id];
-EXERCISES.forEach((e) => { if (e.equip.startsWith('Peso corporal') || e.calis) e.bodyweight = true; e.type = 'forca'; e.curated = true; });
+EXERCISES.forEach((e) => { if (e.equip.startsWith('Peso corporal') || e.calis) e.bodyweight = true; e.type = 'forca'; e.curated = true; e.pattern = CURATED_PATTERNS[e.id] || 'outro'; });
 
 // ---------- Catálogo ampliado ----------
 const FX_MEDIA = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
@@ -150,7 +151,7 @@ const imgOf = (x) => {
   return null;
 };
 export const EXTRA = CATALOG_EXTRA.map((x) => ({
-  id: x.id, name: x.n, en: x.en, muscle: x.m, sec: x.s, equip: x.eq, place: x.pl, level: x.lv, type: x.t,
+  id: x.id, name: x.n, en: x.en, muscle: x.m, sec: x.s, equip: x.eq, place: x.pl, level: x.lv, type: x.t, pattern: x.p || 'outro',
   timed: !!x.tm, home: x.h || [], img: imgOf(x), source: x.id.slice(0, 2), fig: figFor(x.n, x.m),
   cues: [], mistakes: [], chain: null, step: null, extra: true, bodyweight: x.k === 'peso_corporal',
 }));
@@ -173,19 +174,24 @@ export const MUSCLES = ['Peito', 'Costas', 'Pernas', 'Glúteos', 'Posterior', 'O
 
 export const placeLabel = (p) => ({ casa: 'Em casa', calistenia: 'Calistenia', ambos: 'Casa e academia' }[p] || 'Academia');
 
-// Substitutos ordenados por similaridade: mesmo músculo primeiro, depois mesmo padrão.
-export function substitutes(id, place) {
+// Variações ordenadas por semelhança: mesmo músculo, mesmo padrão de movimento e mesmo equipamento.
+// Entram os curados e os exercícios de força do catálogo ampliado com padrão conhecido;
+// no empate, curado (tem passo a passo) e com imagem vêm primeiro.
+const SWAP_POOL = ALL_EXERCISES.filter((e) => e.curated || ((e.type === 'forca' || e.type === 'pliometria') && e.pattern !== 'outro'));
+export function substitutes(id, place, limit = 12) {
   const ex = exById(id);
-  return EXERCISES.filter((e) => e.id !== id && (e.muscle === ex.muscle || e.sec.includes(ex.muscle)))
+  if (!ex) return [];
+  return SWAP_POOL.filter((e) => e.id !== id && (e.muscle === ex.muscle || e.sec.includes(ex.muscle) || ex.sec.includes(e.muscle)))
     .filter((e) => !place || place === 'academia' || (place === 'calistenia' ? e.bodyweight : e.place !== 'academia'))
     .map((e) => {
+      const samePattern = e.pattern !== 'outro' && e.pattern === ex.pattern;
       let score = e.muscle === ex.muscle ? 70 : 45;
-      if (e.fig === ex.fig) score += 22;
+      if (samePattern) score += 22;
       if (e.equip.split(' ')[0] === ex.equip.split(' ')[0]) score += 4;
-      return { ...e, score: Math.min(score, 96), tag: e.fig === ex.fig ? 'mesmo padrão' : e.muscle === ex.muscle ? 'mesmo músculo' : 'músculo próximo' };
+      return { ...e, score: Math.min(score, 96), tag: samePattern ? 'mesmo padrão' : e.muscle === ex.muscle ? 'mesmo músculo' : 'músculo próximo' };
     })
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 6);
+    .sort((a, b) => b.score - a.score || Number(!!b.curated) - Number(!!a.curated) || Number(!!b.img) - Number(!!a.img))
+    .slice(0, limit);
 }
 
 // Textos curtos para chips e tabelas

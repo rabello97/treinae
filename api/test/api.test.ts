@@ -268,6 +268,24 @@ describe('treino offline, recordes e progressão', () => {
     expect(casa.every((s: any) => s.home_ok)).toBe(true);
   });
 
+  it('variações incluem o catálogo ampliado, curados primeiro, e respeitam limitação', async () => {
+    const free = await client();
+    const subs = (await free.get('/exercises/rosca-direta/substitutes?place=academia')).body.items;
+    expect(subs.length).toBe(12);
+    expect(subs.some((s: any) => !s.curated)).toBe(true);
+    // mesmo padrão (rosca) no topo; curados antes dos extras com a mesma nota
+    expect(subs.slice(0, 5).every((s: any) => s.tag === 'mesmo padrão')).toBe(true);
+    const firstExtra = subs.findIndex((s: any) => !s.curated);
+    expect(subs.slice(0, firstExtra).every((s: any) => s.curated)).toBe(true);
+    // com limitação no ombro, nenhum extra de empurrar entra como variação do supino
+    const { c, profileId } = await onboarded({ plan: false, anamnesis: { limitations: ['ombro'] } });
+    const lim = (await c.get(`/exercises/supino-reto/substitutes?place=academia&profile_id=${profileId}`)).body.items;
+    for (const s of lim.filter((x: any) => !x.curated)) {
+      const ex = (await c.get(`/exercises/${s.exercise_id}`)).body;
+      expect(ex.pattern).not.toMatch(/^empurrar/);
+    }
+  });
+
   it('dor forte bloqueia a região por 14 dias', async () => {
     const { c, profileId, plan } = await onboarded();
     const sid = randomUUID();

@@ -146,7 +146,8 @@ export function Exercise({ id = 'supino-reto' }) {
   const demo = LOAD_HISTORY[id];
   const best = LIVE ? (stats?.best_kg || null) : demo ? Math.max(...demo) : null;
   const delta = LIVE ? stats?.delta_8w_kg : demo ? demo.at(-1) - demo[0] : null;
-  const subs = substitutes(id).slice(0, 3);
+  const subs = substitutes(id);
+  const [allSubs, setAllSubs] = useState(false);
   const chain = chainOf(id);
   return (
     <Screen title={ex.name} titleAlways={false} large={false}>
@@ -209,9 +210,9 @@ export function Exercise({ id = 'supino-reto' }) {
       )}
       {subs.length > 0 && (
         <div className="section">
-          <div className="section-h"><span className="t-h2">Variações</span><span className="t-cap">se a máquina estiver ocupada</span></div>
+          <div className="section-h"><span className="t-h2">Variações</span><span className="t-cap">se não der pra fazer esse</span></div>
           <div className="list">
-            {subs.map((e) => (
+            {subs.slice(0, allSubs ? subs.length : 5).map((e) => (
               <Tap key={e.id} className="list-row" onClick={() => nav.push('exercise', { id: e.id })}>
                 <ExArt id={e.id} size={44} radius={10} />
                 <span className="grow col" style={{ gap: 2 }}><span className="t-h3">{e.name}</span><span className="t-cap">{e.score}% parecido · {e.tag}</span></span>
@@ -219,6 +220,7 @@ export function Exercise({ id = 'supino-reto' }) {
               </Tap>
             ))}
           </div>
+          {subs.length > 5 && !allSubs && <div className="row" style={{ justifyContent: 'center', marginTop: '.75rem' }}><Btn kind="tinted" size="sm" onClick={() => setAllSubs(true)}>Ver mais {subs.length - 5} variações</Btn></div>}
         </div>
       )}
       {ex.extra && SOURCE_CREDIT[ex.source] && (

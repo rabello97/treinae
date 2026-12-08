@@ -24,6 +24,7 @@ const ATTRIBUTION = 'free-exercise-db (github.com/yuhonas/free-exercise-db)';
 type ExtraEx = {
   id: string; name: string; en: string; muscle: string; sec: string[]; equip: string; kind: string; home: string[];
   place: 'academia' | 'casa' | 'ambos'; level: string; type: string; timed: boolean; img: string[]; source: string; sourceId: string;
+  pattern: string; stresses: string[];
 };
 type ExtraFile = { sources: Record<string, { license: string; attribution: string }>; count: number; exercises: ExtraEx[] };
 const SOURCE_NAME: Record<string, string> = { fx: 'free-exercise-db', wg: 'workout-guide', hx: 'exercises-dataset' };
@@ -50,7 +51,7 @@ export async function seedExercises() {
     rows.push({
       id: e.id, namePt: e.name, nameEn: e.en, muscle: e.muscle, secondary: e.sec,
       equipment: e.equip, equipmentKind: e.kind, requiresHome: e.home, place: e.place, level: e.level,
-      pattern: 'outro', stresses: [], timed: e.timed, baseKg: null, cues: [], mistakes: [], aliases: [], curated: false, chain: null, step: null,
+      pattern: e.pattern, stresses: e.stresses, timed: e.timed, baseKg: null, cues: [], mistakes: [], aliases: [], curated: false, chain: null, step: null,
       category: e.type, source: SOURCE_NAME[e.source] ?? e.source, sourceId: e.sourceId,
       search: normalize([e.name, e.en, e.muscle, e.equip].join(' ')),
     });

@@ -150,6 +150,74 @@ def kind_of_type(src, e, name_en, muscle):
     return 'forca'
 
 
+# ---------- padrão de movimento e regiões exigidas (heurística pelo nome em PT) ----------
+# Usados para achar variações parecidas e para respeitar limitações (ombro, joelho...).
+# É uma estimativa: na dúvida a regra marca a região, porque bloquear demais é mais seguro.
+PATTERNS = [
+    (r'crucifixo invertido|eleva[cç][aã]o posterior|deltoide posterior|face pull|abertura de bra[cç]os|rear drive', 'abducao_horizontal'),
+    (r'crucifixo|crossover|voador|peck deck|cruz de ferro', 'aducao_horizontal'),
+    (r'remada alta', 'remada_alta'),
+    (r'\bpike\b|parada de m[aã]o', 'empurrar_vertical'),
+    (r'rota[cç][aã]o (externa|interna)', 'rotacao_ombro'),
+    (r'coice (de gl[uú]teo|de burro|com el[aá]stico|na polia|unilateral na polia)|extens[aã]o de quadril|eleva[cç][aã]o de perna para tr[aá]s|hiperextens[aã]o reversa', 'extensao_quadril'),
+    (r'flex[aã]o lateral', 'flexao_lateral'),
+    (r'suspens[aã]o (passiva|ativa)|subida na corda', 'puxar_vertical'),
+    (r'supino (inclinado|.*inclinad)|flex[aã]o declinada|declinado na m[aá]quina inclinad', 'empurrar_inclinado'),
+    (r'supino|flex[aã]o(?! (de pernas|n[oó]rdica|lateral|de lombar|de quadril|de tronco|de punho|abdominal))|chest press|board press|floor press|svend|empurr', 'empurrar_horizontal'),
+    (r'desenvolvimento|push press|\bjerk\b|thruster|landmine press|parada de m[aã]o|\bpike\b|press acima|bent press|para press', 'empurrar_vertical'),
+    (r'eleva[cç][aã]o (lateral|frontal|em y|em t|com halteres|com um halter|alternada|reta|de deltoide|de ombros)|scaption|eleva[cç][aã]o à frente', 'elevacao_lateral'),
+    (r'tr[ií]ceps|mergulho|coice de tr|jm press|tate press|extens[aã]o (com pegador|deitado)', 'extensao_cotovelo'),
+    (r'rosca de punho|rosca de dedos|punho|pinça|aperto', 'punho'),
+    (r'rosca', 'flexao_cotovelo'),
+    (r'puxada|barra fixa|barra supinada|pulldown|muscle up|barra gironda|barra com', 'puxar_vertical'),
+    (r'remada', 'puxar_horizontal'),
+    (r'encolhimento', 'encolhimento'),
+    (r'levantamento terra|\bstiff\b|bom dia|hiperextens|extens[aã]o lombar|rack pull|pull through|swing|clean|arranque|snatch', 'dobradica'),
+    (r'ponte|eleva[cç][aã]o p[eé]lvica|frog pump|eleva[cç][aã]o de quadril', 'ponte'),
+    (r'afundo|b[uú]lgaro|passada|subida no|step-up|descida do degrau|patinador|cossaco', 'afundo'),
+    (r'cadeira extensora|extens[aã]o de pernas', 'extensao_joelho'),
+    (r'flexora|flex[aã]o de pernas|flex[aã]o n[oó]rdica|glute ham', 'flexao_joelho'),
+    (r'agachamento|leg press|\bhack\b|cadeirinha|belt squat|sissy', 'agachar'),
+    (r'abdu[cç][aã]o|abdutora|concha|hidrante|caminhada lateral|caminhada monstro|avi[aã]o de quadril', 'abducao_quadril'),
+    (r'adu[cç][aã]o|adutora|copenhagen', 'aducao_quadril'),
+    (r'panturrilha', 'panturrilha'),
+    (r'rota[cç][aã]o russa|lenhador|rota[cç][aã]o de tronco|wood ?chop|moinho|rota[cç][aã]o com anilha', 'rotacao'),
+    (r'prancha|hollow|dead bug|perdigueiro|pallof|l-sit|superman|isometria|isom[eé]tric', 'estabilizacao'),
+    (r'abdominal|crunch|eleva[cç][aã]o de (pernas|joelhos)|canivete|rollout|recolhimento|v-up|toque n|dragon flag|tesoura', 'flexao_tronco'),
+    (r'caminhada do fazendeiro|carregamento|caminhada com', 'carregar'),
+]
+STRESS_BY_PATTERN = {
+    'empurrar_horizontal': ['ombro', 'punho'], 'empurrar_inclinado': ['ombro', 'punho'], 'empurrar_vertical': ['ombro', 'punho'],
+    'aducao_horizontal': ['ombro'], 'abducao_horizontal': ['ombro'], 'elevacao_lateral': ['ombro'], 'remada_alta': ['ombro', 'punho'],
+    'extensao_cotovelo': ['ombro'], 'flexao_cotovelo': ['punho'], 'punho': ['punho'], 'puxar_vertical': ['ombro'],
+    'puxar_horizontal': ['lombar'], 'encolhimento': [], 'dobradica': ['lombar', 'quadril'], 'ponte': ['quadril'],
+    'afundo': ['joelho', 'quadril'], 'extensao_joelho': ['joelho'], 'flexao_joelho': ['joelho'], 'agachar': ['joelho', 'quadril'],
+    'abducao_quadril': ['quadril'], 'aducao_quadril': ['quadril'], 'panturrilha': [], 'rotacao': ['lombar'],
+    'estabilizacao': [], 'flexao_tronco': ['lombar'], 'carregar': ['lombar', 'punho'],
+    'rotacao_ombro': ['ombro'], 'extensao_quadril': ['quadril', 'lombar'], 'flexao_lateral': ['lombar'],
+}
+
+
+def movement(name_pt, etype):
+    n = name_pt.lower()
+    pattern = next((p for rx, p in PATTERNS if re.search(rx, n)), 'outro')
+    if etype in ('alongamento', 'mobilidade', 'cardio'):
+        return pattern, []
+    st = set(STRESS_BY_PATTERN.get(pattern, []))
+    if re.search(r'acima da cabe[cç]a|overhead|por tr[aá]s da nuca|arranque|snatch|jerk|parada de m[aã]o|mergulho', n):
+        st.add('ombro')
+    if re.search(r'flex[aã]o(?! de pernas| n[oó]rdica)|prancha|parada de m[aã]o|mergulho|clean|barra\b', n) and pattern not in ('agachar', 'afundo', 'dobradica'):
+        st.add('punho')
+    if etype in ('pliometria',) or re.search(r'salto|saltos|pulo|burpee|pistol|sprint|corrida', n):
+        st.add('joelho')
+    if etype in ('olimpico', 'strongman') or re.search(r'com barra|curvad|cavalinho|pendlay|terra|bom dia|clean|arranque|pneu|tora|pedra', n):
+        if pattern not in ('flexao_cotovelo', 'extensao_cotovelo', 'punho', 'empurrar_horizontal', 'empurrar_inclinado'):
+            st.add('lombar')
+    if re.search(r'pistol|cossaco|sum[oô]|profundo', n):
+        st.add('quadril')
+    return pattern, sorted(st)
+
+
 def load_json(url, name):
     os.makedirs(CACHE, exist_ok=True)
     path = os.path.join(CACHE, name)
@@ -235,10 +303,11 @@ def main():
             raw_equip = 'body only'
         equip, kind, home, place = equip_for(raw_equip, name_en)
         sec = sorted({m for m in sec if m != muscle})
+        pattern, stresses = movement(pt, etype)
         out.append({
             'id': key, 'name': pt, 'en': name_en, 'muscle': muscle, 'sec': sec,
             'equip': equip, 'kind': kind, 'home': home, 'place': place, 'level': level,
-            'type': etype, 'timed': timed, 'img': frames,
+            'type': etype, 'timed': timed, 'img': frames, 'pattern': pattern, 'stresses': stresses,
             'source': src, 'sourceId': source_id,
         })
 
@@ -258,7 +327,7 @@ def main():
     web = []
     for x in out:
         w = {'id': x['id'], 'n': x['name'], 'en': x['en'], 'm': x['muscle'], 's': x['sec'], 'eq': x['equip'],
-             'k': x['kind'], 'pl': x['place'], 'lv': x['level'], 't': x['type']}
+             'k': x['kind'], 'pl': x['place'], 'lv': x['level'], 't': x['type'], 'p': x['pattern']}
         if x['timed']:
             w['tm'] = 1
         if x['home']:
@@ -268,12 +337,22 @@ def main():
             w['i'] = im
         web.append(w)
     json.dump(web, open(web_path, 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
+    # padrões dos curados (o front não tem esse campo nos dados dele) — usados nas variações
+    cur = {}
+    for f in ('exercises.ts', 'calistenia.ts'):
+        for line in open(os.path.join(ROOT, 'api/src/seed/data', f), encoding='utf8'):
+            m = re.search(r"\bid: [\"']([^\"']+)[\"'].*?\bpattern: [\"'](\w+)[\"']", line)
+            if m:
+                cur[m.group(1)] = m.group(2)
+    json.dump(cur, open(os.path.join(ROOT, 'web/src/data/curated-patterns.json'), 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
     with_img = sum(1 for x in out if x['img'])
     from collections import Counter
     print(f'{len(out)} exercícios novos ({with_img} com imagem), {skipped} duplicados descartados')
     print('por base:', dict(Counter(x['source'] for x in out)))
     print('por tipo:', dict(Counter(x['type'] for x in out)))
     print('por músculo:', dict(Counter(x['muscle'] for x in out)))
+    forca = [x for x in out if x['type'] not in ('alongamento', 'mobilidade', 'cardio')]
+    print('padrão definido em', sum(1 for x in forca if x['pattern'] != 'outro'), 'de', len(forca), 'exercícios de força')
 
 
 if __name__ == '__main__':

@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { and, asc, desc, eq, gte, ilike, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import { db } from '../db/client.js';
 import { exerciseMedia, exercises, foods, nutritionEntries, sessionSets, sessions } from '../db/schema.js';
@@ -41,19 +41,25 @@ function cached(req: FastifyRequest, reply: FastifyReply, body: unknown) {
   return body;
 }
 
-export async function substitutesFor(orig: Ex, opts: { place: 'academia' | 'casa' | 'calistenia'; homeEquipment: string[]; blocked: Set<string>; currentKg?: number }) {
-  const pool = await db.select().from(exercises).where(and(eq(exercises.curated, true), sql`${exercises.id} <> ${orig.id}`));
+export async function substitutesFor(orig: Ex, opts: { place: 'academia' | 'casa' | 'calistenia'; homeEquipment: string[]; blocked: Set<string>; currentKg?: number; limit?: number }) {
+  // curados + exercícios de força do catálogo ampliado com padrão de movimento conhecido
+  const pool = await db.select().from(exercises).where(and(
+    sql`${exercises.id} <> ${orig.id}`,
+    or(eq(exercises.curated, true), and(inArray(exercises.category, ['forca', 'pliometria']), sql`${exercises.pattern} <> 'outro'`)),
+  ));
+  const withMedia = new Set((await db.selectDistinct({ id: exerciseMedia.exerciseId }).from(exerciseMedia)).map((m) => m.id));
   return pool
     .filter((c) => !c.stresses.some((s) => opts.blocked.has(s)))
     .filter((c) => availableAt(c as ExLike, opts.place, opts.homeEquipment))
     .map((c) => ({ c, score: similarity(orig as ExLike, c as ExLike) }))
     .filter((x) => x.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 6)
+    // empate: curado (tem passo a passo) e com imagem primeiro
+    .sort((a, b) => b.score - a.score || Number(b.c.curated) - Number(a.c.curated) || Number(withMedia.has(b.c.id)) - Number(withMedia.has(a.c.id)))
+    .slice(0, opts.limit ?? 12)
     .map(({ c, score }) => ({
       exercise_id: c.id, name: c.namePt, equipment: c.equipment, similarity: score, tag: similarityTag(orig as ExLike, c as ExLike),
       suggested_kg: opts.currentKg && c.equipmentKind !== 'peso_corporal' ? roundLoad(opts.currentKg * conversionFactor(orig.equipmentKind, c.equipmentKind), c.equipmentKind) : null,
-      home_ok: availableAt(c as ExLike, 'casa', opts.homeEquipment),
+      home_ok: availableAt(c as ExLike, 'casa', opts.homeEquipment), curated: c.curated,
     }));
 }
 
