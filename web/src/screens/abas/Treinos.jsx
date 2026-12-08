@@ -74,6 +74,7 @@ export default function Treinos() {
 
 // ---------------- Biblioteca ----------------
 const PAGE = 60;
+const GUIDES = new Map(); // passo a passo gerado pela IA, por exercício (cache da sessão)
 const fold = (t) => t.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
 export function Library({ pickFor }) {
   const nav = useNav();
@@ -148,6 +149,18 @@ export function Exercise({ id = 'supino-reto' }) {
   const delta = LIVE ? stats?.delta_8w_kg : demo ? demo.at(-1) - demo[0] : null;
   const subs = substitutes(id);
   const [allSubs, setAllSubs] = useState(false);
+  // exercício sem passo a passo escrito: pede para a IA (gera uma vez no servidor e fica salvo)
+  const [guide, setGuide] = useState(() => GUIDES.get(id) || null);
+  const [guideLoading, setGuideLoading] = useState(false);
+  useEffect(() => {
+    if (!LIVE || ex.cues.length || GUIDES.has(id)) return;
+    let alive = true;
+    setGuideLoading(true);
+    live.post(`/exercises/${id}/guide`).then((g) => { if (g?.cues?.length) GUIDES.set(id, g); if (alive) setGuide(g); }).catch(() => {}).finally(() => alive && setGuideLoading(false));
+    return () => { alive = false; };
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cues = ex.cues.length ? ex.cues : guide?.cues || [];
+  const mistakes = ex.mistakes.length ? ex.mistakes : guide?.mistakes || [];
   const chain = chainOf(id);
   return (
     <Screen title={ex.name} titleAlways={false} large={false}>
@@ -184,9 +197,11 @@ export function Exercise({ id = 'supino-reto' }) {
       )}
       <div className="section">
         <div className="section-h"><span className="t-h2">Como fazer</span></div>
-        {ex.cues.length > 0 ? (
+        {guideLoading && !cues.length ? (
+          <div className="card row gap-s"><span className="typing"><i /><i /><i /></span><span className="t-sub">O personal está escrevendo o passo a passo…</span></div>
+        ) : cues.length > 0 ? (
           <ol className="list" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-            {ex.cues.map((c, i) => (
+            {cues.map((c, i) => (
               <li key={i} className="list-row no-icon" style={{ alignItems: 'flex-start' }}>
                 <span className="num-md tnum acc-t" style={{ width: '1.5rem', fontSize: '1.125rem' }}>{i + 1}</span>
                 <span className="t-body grow">{c}</span>
@@ -200,11 +215,12 @@ export function Exercise({ id = 'supino-reto' }) {
           </div>
         )}
       </div>
-      {ex.mistakes.length > 0 && (
+      {guide?.source === 'ia' && !ex.cues.length && cues.length > 0 && <p className="t-cap dim" style={{ margin: '.5rem 1.5rem 0' }}>Passo a passo escrito pela IA. Na dúvida, peça ajuda a um profissional.</p>}
+      {mistakes.length > 0 && (
         <div className="section">
           <div className="section-h"><span className="t-h2">Erros comuns</span></div>
           <div className="list">
-            {ex.mistakes.map((m, i) => <div key={i} className="list-row"><span className="ri danger"><Icon name="x" size={16} stroke={2.4} /></span><span className="t-body grow">{m}</span></div>)}
+            {mistakes.map((m, i) => <div key={i} className="list-row"><span className="ri danger"><Icon name="x" size={16} stroke={2.4} /></span><span className="t-body grow">{m}</span></div>)}
           </div>
         </div>
       )}
@@ -239,7 +255,7 @@ export function EditWorkout({ id = 'A' }) {
   const w = s.plan.find((x) => x.id === id);
   const [order, setOrder] = useState(() => w.exercises.map((e, i) => ({ ...e, _k: e.ex + i })));
   // mantém sincronizado quando algo é adicionado pela biblioteca
-  const keys = w.exercises.map((e) => e.ex).join();
+  const keys = w.exercises.map((e) => e.ex + (e.supersetNext ? '+' : '')).join();
   const prevKeys = useRef(keys);
   if (prevKeys.current !== keys) { prevKeys.current = keys; setOrder(w.exercises.map((e, i) => ({ ...e, _k: e.ex + i + Math.random() }))); }
 
@@ -249,7 +265,7 @@ export function EditWorkout({ id = 'A' }) {
   const orderRef = useRef(order); orderRef.current = order;
   const onDragEnd = () => {
     const next = orderRef.current.map(({ _k, ...e }) => e);
-    prevKeys.current = next.map((e) => e.ex).join();
+    prevKeys.current = next.map((e) => e.ex + (e.supersetNext ? '+' : '')).join();
     act.setPlanExercises(id, next);
     haptics.snap();
   };
@@ -260,23 +276,28 @@ export function EditWorkout({ id = 'A' }) {
   };
   return (
     <Screen title={`Editar Treino ${id}`} right={<Tap className="nav-btn" style={{ fontWeight: 650 }} onClick={() => { nav.pop(); showToast('Treino salvo'); }}>OK</Tap>} left={<span />}>
-      <div className="pad"><p className="t-sub" style={{ margin: '0 0 1rem' }}>Arraste pela alça para mudar a ordem. As cargas de cada exercício são mantidas.</p></div>
+      <div className="pad"><p className="t-sub" style={{ margin: '0 0 1rem' }}>Arraste pela alça para mudar a ordem. Toque em <b>Bi-set</b> para fazer um exercício e o seguinte em sequência, sem descanso entre eles.</p></div>
       <div className="pad">
         <Reorder.Group axis="y" values={order} onReorder={commitOrder} className="col gap-s" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-          {order.map((e) => <EditRow key={e._k} item={e} onDragEnd={onDragEnd} onRemove={() => remove(w.exercises.findIndex((x) => x.ex === e.ex))} />)}
+          {order.map((e, i) => <EditRow key={e._k} item={e} last={i === order.length - 1} onDragEnd={onDragEnd} onRemove={() => remove(w.exercises.findIndex((x) => x.ex === e.ex))}
+            onToggleSuperset={() => { act.toggleSuperset(id, w.exercises.findIndex((x) => x.ex === e.ex)); haptics.tap(); }} />)}
         </Reorder.Group>
         <Btn kind="tinted" full className="mt-m" icon="plus" onClick={() => nav.push('library', { pickFor: id })}>Adicionar exercício</Btn>
       </div>
     </Screen>
   );
 }
-function EditRow({ item, onDragEnd, onRemove }) {
+function EditRow({ item, last, onDragEnd, onRemove, onToggleSuperset }) {
   const ex = exById(item.ex);
   const controls = useDragControls();
   return (
-    <Reorder.Item value={item} className="reorder-row" onDragEnd={onDragEnd} dragListener={false} dragControls={controls} whileDrag={{ scale: 1.03, boxShadow: 'var(--shadow)' }} transition={springOr(SPRING.default)} style={{ listStyle: 'none' }}>
+    <Reorder.Item value={item} className="reorder-row" onDragEnd={onDragEnd} dragListener={false} dragControls={controls} whileDrag={{ scale: 1.03, boxShadow: 'var(--shadow)' }} transition={springOr(SPRING.default)} style={{ listStyle: 'none', flexWrap: 'wrap' }}>
       <ExArt id={ex.id} size={44} radius={10} />
-      <span className="grow col" style={{ gap: 2, minWidth: 0 }}><span className="t-h3 clamp2">{ex.name}</span><span className="t-cap tnum">{item.target}</span></span>
+      <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
+        <span className="t-h3 clamp2">{ex.name}</span>
+        <span className="t-cap tnum">{item.target}{item.role === 'warmup' ? ' · aquecimento' : item.role === 'cooldown' ? ' · alongamento' : ''}</span>
+        {!last && (!item.role || item.role === 'main') && <Tap className="t-cap" onClick={onToggleSuperset} aria-pressed={!!item.supersetNext} style={{ textAlign: 'left', fontWeight: 650, color: item.supersetNext ? 'var(--acc-text)' : 'var(--tx2)' }}>{item.supersetNext ? '✓ Bi-set com o próximo' : '+ Bi-set com o próximo'}</Tap>}
+      </span>
       <Tap className="grip" onClick={onRemove} aria-label={`Remover ${ex.name}`} style={{ color: 'var(--danger)', cursor: 'pointer' }}><Icon name="trash" size={18} /></Tap>
       <span className="grip" aria-label="Arrastar para reordenar" onPointerDown={(e) => { haptics.tap(); controls.start(e); }}><Icon name="grip" size={22} stroke={3} /></span>
     </Reorder.Item>

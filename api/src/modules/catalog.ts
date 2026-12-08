@@ -9,6 +9,7 @@ import { authenticate, profileAccess } from '../plugins/auth.js';
 import { normalize } from '../lib/text.js';
 import { localDate } from '../lib/time.js';
 import { notFound } from '../lib/errors.js';
+import { ai } from '../ai/index.js';
 import {
   availableAt, blockedRegions, conversionFactor, roundLoad, similarity, similarityTag, bestSet, type ExLike,
 } from '../domain/rules.js';
@@ -21,7 +22,7 @@ export function exerciseView(e: Ex, media: Media[] = []) {
   return {
     id: e.id, name: e.namePt, name_en: e.nameEn, muscle: e.muscle, secondary: e.secondary, equipment: e.equipment,
     equipment_kind: e.equipmentKind, place: e.place, level: e.level, pattern: e.pattern, timed: e.timed, category: e.category, curated: e.curated, chain: e.chain, step: e.step,
-    cues: e.cues, mistakes: e.mistakes,
+    cues: e.cues, mistakes: e.mistakes, cues_source: e.cuesSource ?? (e.curated ? 'curado' : null),
     media: {
       start_url: m.find((x) => x.kind === 'start')?.url ?? null,
       mid_url: m.find((x) => x.kind === 'mid')?.url ?? null,
@@ -100,6 +101,35 @@ export async function catalogRoutes(app: FastifyInstance) {
         return { id: v.id, name: v.name, muscle: v.muscle, equipment: v.equipment, place: v.place, level: v.level, category: v.category, curated: v.curated, thumb_url: v.media.start_url };
       }),
     });
+  });
+
+  // Passo a passo pela IA para exercícios do catálogo ampliado que ainda não têm. Gera uma vez e
+  // guarda no exercício (vale para todo mundo). Sem IA configurada, devolve o que houver.
+  const guideSchema = z.object({
+    cues: z.array(z.string().trim().min(3).max(160)).min(2).max(6),
+    mistakes: z.array(z.string().trim().min(3).max(160)).min(1).max(4),
+  });
+  const generating = new Map<string, Promise<unknown>>();
+  r.post('/exercises/:id/guide', { preHandler: authenticate, schema: { tags: ['catálogo'], params: z.object({ id: z.string().max(120) }) } }, async (req) => {
+    const [e] = await db.select().from(exercises).where(eq(exercises.id, req.params.id));
+    if (!e) throw notFound('exercise_not_found');
+    if (e.cues.length) return { cues: e.cues, mistakes: e.mistakes, source: e.cuesSource ?? 'curado' };
+    const provider = ai();
+    if (provider.name === 'none') return { cues: [], mistakes: [], source: null };
+    // duas pessoas abrindo o mesmo exercício ao mesmo tempo: uma chamada só
+    let job = generating.get(e.id);
+    if (!job) {
+      job = (async () => {
+        const raw = await provider.exerciseGuide({ name: e.namePt, name_en: e.nameEn, muscle: e.muscle, equipment: e.equipment, category: e.category });
+        const g = guideSchema.safeParse(raw);
+        if (!g.success) return null;
+        await db.update(exercises).set({ cues: g.data.cues, mistakes: g.data.mistakes, cuesSource: 'ia', updatedAt: new Date() }).where(and(eq(exercises.id, e.id), sql`cardinality(${exercises.cues}) = 0`));
+        return g.data;
+      })().catch(() => null).finally(() => generating.delete(e.id));
+      generating.set(e.id, job);
+    }
+    const g = (await job) as z.infer<typeof guideSchema> | null;
+    return g ? { cues: g.cues, mistakes: g.mistakes, source: 'ia' } : { cues: [], mistakes: [], source: null };
   });
 
   r.get('/exercises/:id', { schema: { tags: ['catálogo'], security: [], params: z.object({ id: z.string().max(120) }) } }, async (req, reply) => {

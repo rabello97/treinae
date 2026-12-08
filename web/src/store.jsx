@@ -84,9 +84,10 @@ function initialState() {
   return merged;
 }
 
-const toApiExercises = (w) => w.exercises.map((e) => ({
+const toApiExercises = (w) => w.exercises.map((e, i) => ({
   exercise_id: e.ex, sets: Math.max(1, e.sets.length), rep_min: e.repMin ?? e.sets[0]?.reps ?? 10, rep_max: e.repMax ?? e.sets[0]?.reps ?? 10,
-  rest_seconds: e.rest ?? 90, target_kg: e.sets[0]?.kg || null,
+  rest_seconds: Math.max(15, e.rest ?? 90), target_kg: e.sets[0]?.kg || null,
+  superset_next: !!e.supersetNext && i < w.exercises.length - 1, role: e.role || 'main',
 }));
 
 export function StoreProvider({ children }) {
@@ -275,6 +276,7 @@ export function StoreProvider({ children }) {
             const kg = e.bodyweight || timed ? 0 : 10;
             return [...ex, { ex: exId, last: '—', target: timed ? '3 × 30 s' : '3 × 10', rest: timed ? 30 : 75, repMin: reps, repMax: reps, sets: [0, 1, 2].map(() => ({ kg, reps, done: false })) }];
           }),
+          toggleSuperset: (planId, idx) => changePlan(planId, (ex) => ex.map((e, i) => (i === idx ? { ...e, supersetNext: !e.supersetNext } : e))),
           resetPlan: async () => {
             if (!LIVE) { up(() => ({ plan: clonePlan() })); return; }
             const meta = sRef.current.planMeta;
@@ -284,6 +286,14 @@ export function StoreProvider({ children }) {
           },
         };
       })(),
+
+      // --- anotação por exercício (fica neste aparelho, por perfil) ---
+      setNote: (exId, text) => up((p) => {
+        const key = `${p.activeId}:${exId}`;
+        const notes = { ...(p.notes || {}) };
+        if (text?.trim()) notes[key] = text.trim().slice(0, 300); else delete notes[key];
+        return { notes };
+      }),
 
       // --- medidas corporais ---
       addMeasurement: (m) => {

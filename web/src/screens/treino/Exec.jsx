@@ -3,7 +3,7 @@ import { motion, useMotionValue, animate, AnimatePresence } from 'motion/react';
 import { useNav, useWidth } from '../../nav/nav';
 import { useStore, workoutStats, exName } from '../../store';
 import { Cover } from '../../ui/Overlay';
-import { Btn, Tap, ExArt, Chip } from '../../ui/kit';
+import { Btn, Tap, ExArt, Chip, Bar } from '../../ui/kit';
 import Icon from '../../ui/Icon';
 import { exById, compactLast, fmtRest } from '../../data/exercises';
 import { project, rubberband, velocityTracker, SPRING, springOr, prefersReducedMotion } from '../../lib/physics';
@@ -12,6 +12,24 @@ import { setWantAwake } from '../../lib/pwa';
 
 const fmtKg = (kg) => (kg ? kg.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : 'PC');
 const mmss = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+
+// Anilhas por lado para a carga total na barra (barra olímpica 20 kg, W 10 kg, hexagonal 25 kg).
+const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
+export function barWeight(equip = '') {
+  const e = equip.toLowerCase();
+  if (/barra fixa|smith/.test(e) || !/barra/.test(e)) return null;
+  if (/barra w/.test(e)) return 10;
+  if (/hexagonal/.test(e)) return 25;
+  return 20;
+}
+export function platesPerSide(totalKg, bar) {
+  let side = (totalKg - bar) / 2;
+  if (!(side > 0)) return [];
+  const out = [];
+  for (const p of PLATES) while (side >= p - 1e-9) { out.push(p); side = +(side - p).toFixed(3); }
+  return side > 0.01 ? null : out; // null = não fecha com as anilhas comuns
+}
+const ROLE_LABEL = { warmup: 'Aquecimento', cooldown: 'Alongamento final' };
 
 // Execução do treino. Arraste para baixo pela barra superior para minimizar.
 export default function ExecCover({ entryKey }) {
@@ -46,6 +64,30 @@ function ExecBody({ close, grab, onFinish }) {
   const nextSet = item.sets.findIndex((x) => !x.done);
   const allDone = st.done === st.total;
   const swappedFrom = w.swaps[cur];
+  const timed = !!(item.timed ?? ex.timed);
+  const pairNext = item.supersetNext && w.exercises[cur + 1] ? cur + 1 : null;
+  const pairPrev = w.exercises[cur - 1]?.supersetNext ? cur - 1 : null;
+  const bar = !timed && nextSet >= 0 ? barWeight(ex.equip) : null;
+  const plates = bar && item.sets[nextSet].kg > bar ? platesPerSide(item.sets[nextSet].kg, bar) : null;
+  const noteKey = `${s.activeId}:${item.ex}`;
+  const note = s.notes?.[noteKey] || '';
+  const [editingNote, setEditingNote] = useState(false);
+  const [draft, setDraft] = useState('');
+  // cronômetro de exercício por tempo (prancha, alongamento, cardio)
+  const [timer, setTimer] = useState(null); // { setIdx, total, endsAt, left, paused }
+  useEffect(() => { setTimer(null); setEditingNote(false); }, [cur]);
+  useEffect(() => {
+    if (!timer || timer.paused) return;
+    const t = setInterval(() => {
+      const left = Math.max(0, Math.ceil((timer.endsAt - Date.now()) / 1000));
+      if (left <= 0) { clearInterval(t); setTimer(null); haptics.success(); completeSet(timer.setIdx); return; }
+      if (left <= 3 && left !== timer.left) haptics.tap();
+      setTimer((x) => (x ? { ...x, left } : x));
+    }, 200);
+    return () => clearInterval(t);
+  }, [timer?.endsAt, timer?.paused]); // eslint-disable-line react-hooks/exhaustive-deps
+  const startTimer = (setIdx) => { haptics.tap(); const total = item.sets[setIdx].reps || 30; setTimer({ setIdx, total, left: total, endsAt: Date.now() + total * 1000, paused: false }); };
+  const pauseTimer = () => setTimer((x) => (x.paused ? { ...x, paused: false, endsAt: Date.now() + x.left * 1000 } : { ...x, paused: true }));
 
   // tela sempre acesa enquanto a execução está aberta (Screen Wake Lock)
   useEffect(() => { setWantAwake(true); return () => setWantAwake(false); }, []);
@@ -61,6 +103,16 @@ function ExecBody({ close, grab, onFinish }) {
     const remainingHere = item.sets.filter((x, j) => !x.done && j !== setIdx).length;
     const remainingAll = st.total - st.done - 1;
     if (remainingAll <= 0) return;
+    // bi-set: do 1º vai direto para o 2º sem descanso; do 2º, descansa e volta para o 1º
+    if (pairNext != null && w.exercises[pairNext].sets.some((x) => !x.done)) {
+      setTimeout(() => act.setCur(pairNext), 300);
+      return;
+    }
+    if (pairPrev != null && w.exercises[pairPrev].sets.some((x) => !x.done)) {
+      setTimeout(() => act.setCur(pairPrev), 380);
+      nav.openSheet('rest', { seconds: item.rest || s.settings.rest, next: 'Bi-set: volta para', nextDetail: exName(w.exercises[pairPrev].ex) });
+      return;
+    }
     if (remainingHere > 0) {
       const n = item.sets.findIndex((x, j) => !x.done && j !== setIdx);
       nav.openSheet('rest', { seconds: item.rest || s.settings.rest, next: `Série ${n + 1} de ${item.sets.length}`, nextDetail: `${fmtKg(item.sets[n].kg)}${item.sets[n].kg ? ' kg' : ''} × ${item.sets[n].reps}` });
@@ -82,6 +134,8 @@ function ExecBody({ close, grab, onFinish }) {
 
   let primary;
   if (allDone) primary = <Btn full icon="check" onClick={onFinish}>Finalizar treino</Btn>;
+  else if (nextSet >= 0 && timed && timer) primary = <Btn full kind="secondary" icon={timer.paused ? 'play' : 'timer'} onClick={pauseTimer}>{timer.paused ? 'Continuar' : 'Pausar'} · {mmss(timer.left)}</Btn>;
+  else if (nextSet >= 0 && timed) primary = <Btn full icon="timer" sub={`Série ${nextSet + 1} de ${item.sets.length}`} onClick={() => startTimer(nextSet)}>Iniciar {item.sets[nextSet].reps} s</Btn>;
   else if (nextSet >= 0) primary = <Btn full sub={`${fmtKg(item.sets[nextSet].kg)}${item.sets[nextSet].kg ? ' kg' : ''} × ${item.sets[nextSet].reps}`} onClick={() => completeSet(nextSet)}>Concluir série {nextSet + 1}</Btn>;
   else primary = <Btn full onClick={() => { const ni = w.exercises.findIndex((e) => e.sets.some((x) => !x.done)); if (ni >= 0) act.setCur(ni); }}>Próximo exercício</Btn>;
 
@@ -112,17 +166,39 @@ function ExecBody({ close, grab, onFinish }) {
                   <Icon name="swap" size={15} /> No lugar de {exName(swappedFrom)} · voltar ao original
                 </Tap>
               )}
+              {ROLE_LABEL[item.role] && <span className="t-over acc-t" style={{ display: 'block', marginBottom: '.25rem' }}>{ROLE_LABEL[item.role]}</span>}
               <h1 className="t-title" style={{ margin: 0 }}>{ex.name}</h1>
               <div className="row wrap gap-xs mt-s">
                 <Chip sm tint>{ex.muscle}</Chip><Chip sm>{ex.equip}</Chip>
+                {(pairNext != null || pairPrev != null) && <Chip sm tint>Bi-set com {exName(w.exercises[pairNext ?? pairPrev].ex)}</Chip>}
               </div>
               <p className="t-cap tnum" style={{ margin: '.625rem 0 0' }}>Última vez <b style={{ color: 'var(--tx)' }}>{item.last}</b> · Meta <b style={{ color: 'var(--tx)' }}>{item.target}</b></p>
+              {editingNote ? (
+                <div className="col gap-s mt-s">
+                  <textarea className="input" rows={2} maxLength={300} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Ex.: banco na posição 4, pegada mais fechada" aria-label="Anotação do exercício" style={{ resize: 'none', padding: '.625rem .75rem', height: 'auto' }} autoFocus />
+                  <div className="row gap-s"><Btn kind="tinted" size="sm" onClick={() => { act.setNote(item.ex, draft); setEditingNote(false); haptics.tap(); }}>Salvar anotação</Btn><Btn kind="ghost" size="sm" onClick={() => setEditingNote(false)}>Cancelar</Btn></div>
+                </div>
+              ) : (
+                <Tap className="row gap-xs t-cap mt-s" style={{ color: note ? 'var(--tx)' : 'var(--acc-text)', fontWeight: note ? 500 : 600, textAlign: 'left' }} onClick={() => { setDraft(note); setEditingNote(true); }} aria-label={note ? 'Editar anotação' : 'Adicionar anotação'}>
+                  <Icon name="edit" size={15} /> {note || 'Adicionar anotação (fica para o próximo treino)'}
+                </Tap>
+              )}
             </motion.div>
           </AnimatePresence>
         </div>
 
+        {timer && (
+          <div className="pad mt-m">
+            <div className="card col center" style={{ gap: '.5rem', padding: '1.25rem 1rem' }} role="timer" aria-live="polite" aria-label={`Faltam ${timer.left} segundos`}>
+              <span className="t-cap">Série {timer.setIdx + 1} · {timer.paused ? 'pausado' : 'valendo'}</span>
+              <span className="num-xl tnum" style={{ fontSize: '3.5rem', lineHeight: 1, fontWeight: 700 }}>{mmss(timer.left)}</span>
+              <div style={{ width: '100%' }}><Bar value={1 - timer.left / timer.total} /></div>
+              <div className="row gap-s"><Btn kind="ghost" size="sm" onClick={() => setTimer(null)}>Cancelar</Btn><Btn kind="tinted" size="sm" onClick={() => { const i = timer.setIdx; setTimer(null); completeSet(i); }}>Já terminei</Btn></div>
+            </div>
+          </div>
+        )}
         <div className="pad mt-m">
-          <div className="set-head t-over"><span style={{ textAlign: 'center' }}>Sér</span><span>Anterior</span><span style={{ textAlign: 'center' }}>kg</span><span style={{ textAlign: 'center' }}>Reps</span><span /></div>
+          <div className="set-head t-over"><span style={{ textAlign: 'center' }}>Sér</span><span>Anterior</span><span style={{ textAlign: 'center' }}>kg</span><span style={{ textAlign: 'center' }}>{timed ? 'Seg' : 'Reps'}</span><span /></div>
           <div className="col" style={{ gap: '.25rem' }}>
             {item.sets.map((x, j) => (
               <div key={j} className={`set-row ${j === nextSet ? 'cur' : ''} ${x.done ? 'done' : ''}`}>
@@ -136,7 +212,12 @@ function ExecBody({ close, grab, onFinish }) {
               </div>
             ))}
           </div>
-          <p className="t-cap" style={{ margin: '.75rem .5rem 0' }}>Toque na carga ou nas repetições para ajustar. Descanso de {fmtRest(item.rest)} entre séries.</p>
+          {plates && plates.length > 0 && (
+            <p className="t-cap tnum" style={{ margin: '.75rem .5rem 0', color: 'var(--tx)' }}>
+              <b>Anilhas por lado:</b> {plates.map((p) => p.toLocaleString('pt-BR')).join(' + ')} kg <span className="dim">(barra de {bar} kg)</span>
+            </p>
+          )}
+          <p className="t-cap" style={{ margin: '.75rem .5rem 0' }}>{timed ? 'Toque em Iniciar e o app conta o tempo e marca a série sozinho. ' : 'Toque na carga ou nas repetições para ajustar. '}{pairNext != null ? 'Bi-set: depois desta série você vai direto para o próximo exercício.' : `Descanso de ${fmtRest(item.rest)} entre séries.`}</p>
         </div>
         <div style={{ height: 'calc(var(--sab) + 9.5rem)' }} />
       </div>

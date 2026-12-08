@@ -1,5 +1,5 @@
 import { config } from '../config.js';
-import type { AIProvider, ChatInput, ChatOutput, CoachAction, PlanInput } from './types.js';
+import type { AIProvider, ChatInput, ChatOutput, CoachAction, GuideInput, PlanInput } from './types.js';
 
 const PLAN_SYSTEM = `Você é um personal trainer. Monte um plano semanal em JSON, sem texto fora do JSON.
 Regras: use SOMENTE exercise_id da lista "eligible"; crie exatamente "workouts" treinos com code A, B, C, D na ordem;
@@ -10,6 +10,10 @@ Formato: {"workouts":[{"code":"A","name":"...","focus":["peito"],"exercises":[{"
 
 const CHAT_SYSTEM = `Você é o personal do app Treinaê. Responda em português do Brasil, em no máximo 3 frases, com tom próximo e direto.
 Você não é médico: diante de dor, recomende parar o exercício. Use as ferramentas só quando a pessoa pedir para mudar o treino.`;
+
+const GUIDE_SYSTEM = `Você é um personal trainer. Escreva o passo a passo de execução do exercício em português do Brasil, em JSON, sem texto fora do JSON.
+Formato: {"cues":["..."],"mistakes":["..."]}. cues: 3 a 5 frases curtas e práticas, na ordem da execução (posição inicial, movimento, respiração/controle).
+mistakes: 2 a 3 erros comuns. Cada frase com no máximo 110 caracteres. Não invente cargas nem números de repetições.`;
 
 const TOOLS = [
   { name: 'bump_remaining_sets', description: 'Aumenta a carga das séries restantes do exercício atual', params: { kg_delta: { type: 'number', description: 'kg a somar (entre 1 e 5)' } }, required: ['kg_delta'] },
@@ -48,6 +52,10 @@ export function anthropicProvider(): AIProvider {
       const r = await call({ system: PLAN_SYSTEM, messages: [{ role: 'user', content: JSON.stringify(input) }] });
       return extractJson(r.content.filter((c: any) => c.type === 'text').map((c: any) => c.text).join(''));
     },
+    async exerciseGuide(ex: GuideInput) {
+      const r = await call({ max_tokens: 600, system: GUIDE_SYSTEM, messages: [{ role: 'user', content: JSON.stringify(ex) }] });
+      return extractJson(r.content.filter((c: any) => c.type === 'text').map((c: any) => c.text).join(''));
+    },
     async note(prompt: string) {
       const r = await call({ max_tokens: 200, system: CHAT_SYSTEM, messages: [{ role: 'user', content: prompt }] });
       return r.content.filter((c: any) => c.type === 'text').map((c: any) => c.text).join('').trim() || null;
@@ -74,6 +82,10 @@ export function openaiProvider(): AIProvider {
     name: 'openai', model,
     async generatePlan(input: PlanInput) {
       const r = await call({ response_format: { type: 'json_object' }, messages: [{ role: 'system', content: PLAN_SYSTEM }, { role: 'user', content: JSON.stringify(input) }] });
+      return extractJson(r.choices[0].message.content);
+    },
+    async exerciseGuide(ex: GuideInput) {
+      const r = await call({ max_tokens: 600, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: GUIDE_SYSTEM }, { role: 'user', content: JSON.stringify(ex) }] });
       return extractJson(r.choices[0].message.content);
     },
     async note(prompt: string) {

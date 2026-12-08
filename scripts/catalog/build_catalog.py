@@ -89,17 +89,18 @@ EQUIP = {
     'towel': ('Toalha', 'peso_corporal', [], 'ambos'),
     'doorway': ('Batente da porta', 'peso_corporal', [], 'ambos'),
     'chair': ('Cadeira', 'peso_corporal', [], 'ambos'),
-    'box': ('Caixa ou degrau', 'peso_corporal', [], 'ambos'),
+    'box': ('Caixa ou degrau', 'peso_corporal', ['step', 'banco'], 'ambos'),
     'bench': ('Banco', 'peso_corporal', ['banco'], 'ambos'),
     'bands': ('Elástico', 'elastico', ['elastico'], 'ambos'),
     'band': ('Elástico', 'elastico', ['elastico'], 'ambos'),
     'resistance band': ('Elástico', 'elastico', ['elastico'], 'ambos'),
-    'exercise ball': ('Bola suíça', 'peso_corporal', [], 'ambos'),
-    'stability ball': ('Bola suíça', 'peso_corporal', [], 'ambos'),
+    'exercise ball': ('Bola suíça', 'peso_corporal', ['bola_suica'], 'ambos'),
+    'stability ball': ('Bola suíça', 'peso_corporal', ['bola_suica'], 'ambos'),
+    'trx': ('Fita de suspensão (TRX)', 'peso_corporal', ['trx'], 'ambos'),
     'bosu ball': ('Bosu', 'peso_corporal', [], 'academia'),
     'medicine ball': ('Medicine ball', 'peso_corporal', [], 'ambos'),
-    'foam roll': ('Rolo de liberação', 'peso_corporal', [], 'ambos'),
-    'roller': ('Rolo', 'peso_corporal', [], 'ambos'),
+    'foam roll': ('Rolo de liberação', 'peso_corporal', ['rolo'], 'ambos'),
+    'roller': ('Rolo de liberação', 'peso_corporal', ['rolo'], 'ambos'),
     'wheel roller': ('Roda abdominal', 'peso_corporal', [], 'ambos'),
     'pull-up bar': ('Barra fixa', 'peso_corporal', ['barra_fixa'], 'ambos'),
     'plate': ('Anilha', 'maquina', [], 'academia'),
@@ -299,6 +300,13 @@ def main():
         etype = kind_of_type(src, e, name_en, muscle)
         if etype in ('alongamento', 'mobilidade'):
             timed = True
+        # isometrias são por tempo, venha de qual base vier
+        if re.search(r'prancha|isometria|isom[eé]tric|suspens[aã]o (passiva|ativa)|cadeirinha|hollow body|l-sit|parada de m[aã]o$|caminhada do fazendeiro', pt.lower()):
+            timed = True
+        if re.search(r'suspend|\btrx\b', name_en.lower()) or 'TRX' in pt:
+            raw_equip = 'trx'
+        elif re.search(r'(stability|exercise) ball|physioball', name_en.lower()):
+            raw_equip = 'exercise ball'
         if etype in ('alongamento', 'mobilidade') and (raw_equip or 'other').lower() in ('other', 'none'):
             raw_equip = 'body only'
         equip, kind, home, place = equip_for(raw_equip, name_en)

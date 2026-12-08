@@ -52,6 +52,7 @@ export async function planView(profileId: string, planId: string) {
         return {
           id: e.id, exercise_id: e.exerciseId, name: ex?.namePt ?? e.exerciseId, muscle: ex?.muscle, equipment_kind: ex?.equipmentKind, timed: !!ex?.timed,
           sets: e.sets, rep_min: e.repMin, rep_max: e.repMax, target_kg: e.targetKg, rest_seconds: e.restSeconds,
+          superset_next: e.supersetNext, role: e.role,
           target: formatTarget(e.sets, e.repMin, e.repMax, ex?.timed),
           thumb_url: media.find((m) => m.exerciseId === e.exerciseId)?.url ?? null,
           last: l ? (ex?.timed ? `${l.reps} s` : l.kg > 0 ? `${fmtKg(l.kg)} kg × ${l.reps}` : `${l.reps} reps`) : null,
@@ -152,7 +153,8 @@ export async function planRoutes(app: FastifyInstance) {
       body: z.object({ exercises: z.array(z.object({
         exercise_id: z.string().max(120), sets: z.number().int().min(1).max(10), rep_min: z.number().int().min(1).max(100),
         rep_max: z.number().int().min(1).max(100), rest_seconds: z.number().int().min(15).max(600), target_kg: z.number().min(0).max(1000).nullable().optional(),
-      })).min(1).max(15) }),
+        superset_next: z.boolean().optional(), role: z.enum(['main', 'warmup', 'cooldown']).optional(),
+      })).min(1).max(20) }),
     },
   }, async (req) => {
     const { pw, plan, access } = await workoutAccess(req, req.params.id);
@@ -166,6 +168,8 @@ export async function planRoutes(app: FastifyInstance) {
       await tx.insert(planExercises).values(items.map((e, i) => ({
         planWorkoutId: pw.id, exerciseId: e.exercise_id, position: i, sets: e.sets, repMin: Math.min(e.rep_min, e.rep_max), repMax: Math.max(e.rep_min, e.rep_max),
         restSeconds: e.rest_seconds, targetKg: e.target_kg !== undefined ? e.target_kg : prev.find((p) => p.exerciseId === e.exercise_id)?.targetKg ?? null,
+        // o último da lista não tem "próximo" para juntar
+        supersetNext: !!e.superset_next && i < items.length - 1, role: e.role ?? prev.find((p) => p.exerciseId === e.exercise_id)?.role ?? 'main',
       })));
       await tx.update(plans).set({ editedByUser: true, updatedAt: new Date() }).where(eq(plans.id, plan.id));
     });

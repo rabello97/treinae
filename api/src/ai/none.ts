@@ -8,6 +8,7 @@ export const noneProvider: AIProvider = {
   model: null,
   async generatePlan() { return null; },
   async note() { return null; },
+  async exerciseGuide() { return null; },
   async chat(input: ChatInput): Promise<ChatOutput> {
     const t = normalize(input.text);
     const ex = input.context.exercise;

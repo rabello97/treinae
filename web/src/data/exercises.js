@@ -69,7 +69,7 @@ export const EXERCISES = [
     cues: ['Não arqueie a lombar', 'Halteres sobem em leve arco'], mistakes: ['Descer pouco'] },
   { id: 'elevacao-lateral', name: 'Elevação lateral', muscle: 'Ombros', sec: [], equip: 'Halteres', place: 'ambos', level: 'Iniciante', fig: 'raise',
     cues: ['Suba até a linha do ombro', 'Cotovelo levemente flexionado'], mistakes: ['Encolher os ombros'] },
-  { id: 'prancha', name: 'Prancha', muscle: 'Core', sec: ['Ombros'], equip: 'Peso corporal', place: 'ambos', level: 'Iniciante', fig: 'plank',
+  { id: 'prancha', name: 'Prancha', muscle: 'Core', sec: ['Ombros'], equip: 'Peso corporal', place: 'ambos', level: 'Iniciante', fig: 'plank', timed: true,
     cues: ['Glúteo contraído, quadril alinhado'], mistakes: ['Quadril caído'] },
   { id: 'abdominal-infra', name: 'Abdominal infra', muscle: 'Core', sec: [], equip: 'Peso corporal', place: 'ambos', level: 'Iniciante', fig: 'crunch',
     cues: ['Lombar colada no chão'], mistakes: ['Puxar com o pescoço'] },

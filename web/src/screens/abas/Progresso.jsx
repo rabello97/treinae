@@ -90,6 +90,19 @@ export default function Progresso() {
           </div>
         </>
       )}
+      <div className="section">
+        <div className="section-h"><span className="t-h2">Recomeçar</span></div>
+        <div className="list">
+          <Row icon="refresh" iconKind="acc" title="Nova avaliação e novo treino" sub="Refaz a anamnese e o personal monta o plano do zero" onClick={async () => {
+            const ok = await nav.confirm({ title: 'Refazer avaliação e treino?', message: 'Você responde a anamnese de novo e o personal monta um plano novo, já com os exercícios novos. Histórico, recordes e medidas continuam salvos.', confirm: 'Começar' });
+            if (ok) { haptics.tap(); nav.push('anamnese', { step: 0, redo: true }); }
+          }} />
+          <Row icon="sparkle" title="Só gerar um treino novo" sub="Mesma avaliação, plano refeito do zero" onClick={async () => {
+            const ok = await nav.confirm({ title: 'Gerar um treino novo?', message: 'O plano atual é substituído por um novo. Histórico, recordes e medidas continuam salvos.', confirm: 'Gerar' });
+            if (ok) { haptics.tap(); nav.push('generating', { redo: true }); }
+          }} />
+        </div>
+      </div>
     </Screen>
   );
 }

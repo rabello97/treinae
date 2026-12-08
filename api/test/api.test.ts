@@ -255,6 +255,50 @@ describe('treino offline, recordes e progressão', () => {
     expect(s.summary.next_targets.find((t: any) => t.exercise_id === 'supino-reto').reason).toBe('manter');
   });
 
+  it('plano: aquecimento e alongamento, bi-set salvo e extras em casa com bola suíça', async () => {
+    const { c, profileId, plan } = await onboarded({ anamnesis: { place: 'casa', home_equipment: ['elastico', 'bola_suica'] } });
+    for (const w of plan.workouts) {
+      expect(w.exercises[0].role).toBe('warmup');
+      expect(w.exercises.at(-1).role).toBe('cooldown');
+      expect(w.exercises[0].target_kg).toBeNull();
+    }
+    // em casa com elástico e bola, os principais incluem exercícios do catálogo ampliado
+    const mainIds = plan.workouts.flatMap((w: any) => w.exercises.filter((e: any) => e.role === 'main').map((e: any) => e.exercise_id));
+    expect(mainIds.some((id: string) => /^(wg|hx|fx)-/.test(id))).toBe(true);
+    // bi-set: liga o 2º principal ao 3º e confere que volta do servidor
+    const w = plan.workouts[0];
+    const items = w.exercises.map((e: any, i: number) => ({ exercise_id: e.exercise_id, sets: e.sets, rep_min: e.rep_min, rep_max: e.rep_max, rest_seconds: e.rest_seconds, role: e.role, superset_next: i === 1 }));
+    const r = await c.put(`/plan-workouts/${w.id}/exercises`, { exercises: items });
+    expect(r.status).toBe(200);
+    expect(r.body.exercises[1].superset_next).toBe(true);
+    expect(r.body.exercises[0].superset_next).toBe(false);
+    expect(r.body.exercises[0].role).toBe('warmup');
+    // sem bola suíça, nenhum exercício que exige bola entra
+    const { plan: p2 } = await onboarded({ anamnesis: { place: 'casa', home_equipment: ['elastico'] } });
+    const all2 = p2.workouts.flatMap((x: any) => x.exercises.map((e: any) => e.exercise_id));
+    for (const id of all2) expect((await c.get(`/exercises/${id}`)).body.equipment).not.toBe('Bola suíça');
+    expect(profileId).toBeTruthy();
+  });
+
+  it('passo a passo pela IA: gera uma vez, guarda e não refaz', async () => {
+    let calls = 0;
+    setAIProvider({ ...noneProvider, name: 'fake', model: 'fake-1', exerciseGuide: async () => { calls++; return { cues: ['Fique em pé com os pés na largura do quadril', 'Suba controlando', 'Desça devagar'], mistakes: ['Usar embalo'] }; } });
+    try {
+      const c = await client();
+      const g1 = (await c.post('/exercises/fx-zottman-curl/guide')).body;
+      expect(g1.source).toBe('ia');
+      expect(g1.cues).toHaveLength(3);
+      const g2 = (await c.post('/exercises/fx-zottman-curl/guide')).body;
+      expect(g2.cues).toEqual(g1.cues);
+      expect(calls).toBe(1);
+      const ex = (await c.get('/exercises/fx-zottman-curl')).body;
+      expect(ex.cues_source).toBe('ia');
+      // curado devolve o texto original sem chamar a IA
+      expect((await c.post('/exercises/supino-reto/guide')).body.source).toBe('curado');
+      expect(calls).toBe(1);
+    } finally { setAIProvider(null); }
+  });
+
   it('troca de exercício respeita limitação e local', async () => {
     const { c, profileId } = await onboarded({ plan: false, anamnesis: { limitations: ['ombro'] } });
     const subs = (await c.get(`/exercises/supino-reto/substitutes?place=academia&profile_id=${profileId}&current_kg=60`)).body.items;

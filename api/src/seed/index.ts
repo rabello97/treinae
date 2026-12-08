@@ -67,7 +67,8 @@ export async function seedExercises() {
           namePt: sql`excluded.name_pt`, nameEn: sql`excluded.name_en`, muscle: sql`excluded.muscle`, secondary: sql`excluded.secondary`,
           equipment: sql`excluded.equipment`, equipmentKind: sql`excluded.equipment_kind`, requiresHome: sql`excluded.requires_home`,
           place: sql`excluded.place`, level: sql`excluded.level`, pattern: sql`excluded.pattern`, stresses: sql`excluded.stresses`,
-          timed: sql`excluded.timed`, category: sql`excluded.category`, baseKg: sql`excluded.base_kg`, cues: sql`excluded.cues`, mistakes: sql`excluded.mistakes`,
+          timed: sql`excluded.timed`, category: sql`excluded.category`, baseKg: sql`excluded.base_kg`, cues: sql`case when excluded.curated then excluded.cues else ${exercises.cues} end`,
+          mistakes: sql`case when excluded.curated then excluded.mistakes else ${exercises.mistakes} end`,
           aliases: sql`excluded.aliases`, curated: sql`excluded.curated`, search: sql`excluded.search`, chain: sql`excluded.chain`, step: sql`excluded.step`, source: sql`excluded.source`, sourceId: sql`excluded.source_id`, updatedAt: sql`now()`,
         },
       });
@@ -129,17 +130,20 @@ export async function seedAll() {
 
 // Na subida do servidor: só popula se o catálogo estiver vazio ou desatualizado.
 export async function seedIfEmpty(log: { info: (o: unknown, m?: string) => void }) {
-  const [{ n, total, patterned }] = await db.select({
+  const [{ n, total }] = await db.select({
     n: sql<number>`count(*) filter (where ${exercises.curated})::int`, total: sql<number>`count(*)::int`,
-    patterned: sql<number>`count(*) filter (where not ${exercises.curated} and ${exercises.pattern} <> 'outro')::int`,
   }).from(exercises);
   const extraFile = dataFile('catalog-extra.json') as ExtraFile;
   const extraInFile = extraFile.count;
-  // catálogo mudou (ex.: padrões de movimento novos) sem mudar a quantidade
-  const patternedInFile = extraFile.exercises.filter((e) => e.pattern !== 'outro').length;
+  // catálogo mudou sem mudar a quantidade (padrão, regiões, equipamento de casa, categoria)?
+  const sig = (x: { pattern: string; stresses: string[]; home: string[]; category: string; muscle: string }) =>
+    [x.pattern, [...x.stresses].sort().join(','), [...x.home].sort().join(','), x.category, x.muscle].join('|');
+  const inDb = new Map((await db.select({ id: exercises.id, pattern: exercises.pattern, stresses: exercises.stresses, home: exercises.requiresHome, category: exercises.category, muscle: exercises.muscle })
+    .from(exercises).where(eq(exercises.curated, false))).map((r) => [r.id, sig(r)]));
+  const changed = extraFile.exercises.some((e) => inDb.get(e.id) !== sig({ ...e, category: e.type }));
   const [{ f }] = await db.select({ f: sql<number>`count(*)::int` }).from(foods);
   const foodsInFile = (dataFile('foods.json') as unknown[]).length;
-  if (n < CURATED.length || total < CURATED.length + extraInFile || patterned < patternedInFile || f < foodsInFile) log.info(await seedAll(), 'seed aplicado');
+  if (n < CURATED.length || total < CURATED.length + extraInFile || changed || f < foodsInFile) log.info(await seedAll(), 'seed aplicado');
   else await seedLegal();
 }
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db, type Tx } from '../db/client.js';
 import { exercises, planExercises, planWorkouts, plans, sessionSets, sessions, type profiles } from '../db/schema.js';
 import { ai, type PlanInput } from '../ai/index.js';
@@ -20,7 +20,8 @@ export const planOutputSchema = z.object({
       rep_min: z.number().int().min(1).max(60),
       rep_max: z.number().int().min(1).max(60),
       rest_seconds: z.number().int().min(30).max(240),
-    })).min(2).max(8),
+      role: z.enum(['main', 'warmup', 'cooldown']).optional(),
+    })).min(2).max(10),
   })).min(1).max(4),
   coach_note: z.string().max(400).optional(),
 });
@@ -28,12 +29,51 @@ export type PlanOutput = z.infer<typeof planOutputSchema>;
 
 export const workoutsFor = (days: number) => Math.min(4, Math.max(2, days));
 
-// Exercícios que o perfil pode fazer: curados, disponíveis no local, sem forçar limitação.
+// Exercícios que o perfil pode fazer, disponíveis no local e sem forçar limitação: os curados
+// (passo a passo, carga de referência) e os de força do catálogo ampliado com padrão conhecido e imagem.
+// Os curados têm preferência no template; os extras dão variedade (principalmente em casa).
+const hasMedia = sql`exists (select 1 from exercise_media m where m.exercise_id = ${exercises.id})`;
 export async function eligibleExercises(p: Profile, today: string) {
-  const all = await db.select().from(exercises).where(eq(exercises.curated, true));
+  const all = await db.select().from(exercises).where(or(
+    eq(exercises.curated, true),
+    and(eq(exercises.category, 'forca'), sql`${exercises.pattern} <> 'outro'`, hasMedia),
+  ));
   const blocked = blockedRegions(p.limitations, p.tempLimitations, today);
   const place = p.place === 'casa' ? 'casa' : p.place === 'calistenia' ? 'calistenia' : 'academia';
   return all.filter((e) => availableAt(e as ExLike, place, p.homeEquipment) && !e.stresses.some((s) => blocked.has(s)));
+}
+
+// ---------------- Aquecimento e alongamento ----------------
+// Cada treino começa com um movimento de mobilidade/aquecimento e termina com um alongamento
+// dos músculos trabalhados. Por tempo (30 s), 1 série, sem carga.
+const WARMUP_RX = /din[aâ]mic|c[ií]rculos|balan[cç]o|lagarta|melhor alongamento do mundo|rota[cç][aã]o de tronco|gato|perdigueiro|escalador|polichinelo|corrida estacion|caminhada do urso|anjo de neve/i;
+export async function warmCoolPool(p: Profile) {
+  const place = p.place === 'casa' ? 'casa' : p.place === 'calistenia' ? 'calistenia' : 'academia';
+  const rows = await db.select().from(exercises).where(and(inArray(exercises.category, ['alongamento', 'mobilidade', 'cardio', 'forca']), hasMedia));
+  const ok = (e: Exercise) => availableAt(e as ExLike, place === 'calistenia' ? 'casa' : place, p.homeEquipment) && e.equipmentKind === 'peso_corporal';
+  return {
+    warm: rows.filter((e) => ok(e) && WARMUP_RX.test(e.namePt) && e.requiresHome.length === 0),
+    cool: rows.filter((e) => ok(e) && e.category === 'alongamento' && !WARMUP_RX.test(e.namePt) && e.requiresHome.length === 0),
+  };
+}
+
+export function addWarmupCooldown(out: PlanOutput, pool: { warm: Exercise[]; cool: Exercise[] }, muscleOf: Map<string, string>): PlanOutput {
+  if (!pool.warm.length && !pool.cool.length) return out;
+  const usedW = new Set<string>(), usedC = new Set<string>();
+  const pick = (list: Exercise[], used: Set<string>, muscles: string[]) =>
+    list.find((e) => !used.has(e.id) && muscles.includes(e.muscle)) ?? list.find((e) => !used.has(e.id)) ?? list[0];
+  return {
+    ...out,
+    workouts: out.workouts.map((w) => {
+      const main = w.exercises.filter((e) => (e.role ?? 'main') === 'main');
+      const muscles = [...new Set(main.map((e) => muscleOf.get(e.exercise_id)).filter((m): m is string => !!m))];
+      const warm = pick(pool.warm, usedW, muscles), cool = pick(pool.cool, usedC, muscles);
+      if (warm) usedW.add(warm.id);
+      if (cool) usedC.add(cool.id);
+      const timed = (id: string, role: 'warmup' | 'cooldown') => ({ exercise_id: id, sets: 1, rep_min: 30, rep_max: 30, rest_seconds: 30, role });
+      return { ...w, exercises: [...(warm ? [timed(warm.id, 'warmup')] : []), ...main, ...(cool ? [timed(cool.id, 'cooldown')] : [])] };
+    }),
+  };
 }
 
 // ---------------- Template (sem IA) ----------------
@@ -152,7 +192,7 @@ export function templatePlan(p: Profile, eligible: Exercise[]): PlanOutput {
   const split = SPLITS[workoutsFor(p.daysPerWeek)];
   const conservative = p.medicalClearanceRecommended;
   const used = new Set<string>();
-  const rank = (e: Exercise) => (p.level === 'iniciante' && e.level === 'Iniciante' ? 0 : 1) + (e.equipmentKind === 'peso_corporal' && p.place !== 'casa' ? 2 : 0);
+  const rank = (e: Exercise) => (p.level === 'iniciante' && e.level === 'Iniciante' ? 0 : 1) + (e.equipmentKind === 'peso_corporal' && p.place !== 'casa' ? 2 : 0) + (e.curated ? 0 : 4);
   const workouts = split.map((w) => {
     const items: PlanOutput['workouts'][number]['exercises'] = [];
     for (const slot of w.slots) {
@@ -210,15 +250,26 @@ async function lastBestKg(profileId: string, exerciseId: string) {
   return bestSet(rows.filter((r) => r.started.getTime() === lastStart))?.kg ?? null;
 }
 
-export async function savePlan(p: Profile, out: PlanOutput, generatedBy: 'template' | 'llm', llmModel: string | null) {
+export async function savePlan(p: Profile, planOut: PlanOutput, generatedBy: 'template' | 'llm', llmModel: string | null) {
+  const ids0 = [...new Set(planOut.workouts.flatMap((w) => w.exercises.map((e) => e.exercise_id)))];
+  const rows0 = ids0.length ? await db.select().from(exercises).where(inArray(exercises.id, ids0)) : [];
+  const out = addWarmupCooldown(planOut, await warmCoolPool(p), new Map(rows0.map((e) => [e.id, e.muscle])));
   const exIds = [...new Set(out.workouts.flatMap((w) => w.exercises.map((e) => e.exercise_id)))];
   const exRows = exIds.length ? await db.select().from(exercises).where(inArray(exercises.id, exIds)) : [];
   const byId = new Map(exRows.map((e) => [e.id, e]));
+  // carga de referência para exercícios do catálogo ampliado: 80% da média dos curados do mesmo padrão e equipamento
+  const curated = await db.select({ pattern: exercises.pattern, kind: exercises.equipmentKind, base: exercises.baseKg }).from(exercises).where(eq(exercises.curated, true));
+  const refBase = (e: Exercise) => {
+    if (e.baseKg != null || e.equipmentKind === 'peso_corporal' || e.timed) return e.baseKg;
+    const same = curated.filter((c) => c.base != null && c.pattern === e.pattern && c.kind === e.equipmentKind);
+    return same.length ? Math.round((same.reduce((a, c) => a + c.base!, 0) / same.length) * 0.8) : null;
+  };
   const loads = new Map<string, number | null>();
   for (const id of exIds) {
     const e = byId.get(id)!;
     const last = await lastBestKg(p.id, id);
-    loads.set(id, e.baseKg == null ? null : last ?? startingLoad(e.baseKg, { level: p.level, sex: p.sex, weightKg: p.weightKg, equipmentKind: e.equipmentKind, conservative: p.medicalClearanceRecommended }));
+    const base = refBase(e);
+    loads.set(id, base == null ? last : last ?? startingLoad(base, { level: p.level, sex: p.sex, weightKg: p.weightKg, equipmentKind: e.equipmentKind, conservative: p.medicalClearanceRecommended }));
   }
   return db.transaction(async (tx) => {
     await tx.update(plans).set({ status: 'archived', updatedAt: new Date() }).where(and(eq(plans.profileId, p.id), eq(plans.status, 'active')));
@@ -236,7 +287,7 @@ export async function writeWorkouts(tx: Tx, planId: string, out: PlanOutput, loa
     if (w.exercises.length) {
       await tx.insert(planExercises).values(w.exercises.map((e, j) => ({
         planWorkoutId: pw.id, exerciseId: e.exercise_id, position: j, sets: e.sets, repMin: e.rep_min, repMax: e.rep_max,
-        restSeconds: e.rest_seconds, targetKg: loads.get(e.exercise_id) ?? null,
+        restSeconds: e.rest_seconds, targetKg: (e.role ?? 'main') === 'main' ? loads.get(e.exercise_id) ?? null : null, role: e.role ?? 'main',
       })));
     }
   }
@@ -254,7 +305,9 @@ export async function generatePlan(p: Profile, opts: { fallback?: boolean; onSte
     const input: PlanInput = {
       goal: p.goal ?? 'condicionamento', level: p.level, daysPerWeek: p.daysPerWeek, minutesPerSession: p.minutesPerSession,
       place: p.place, conservative: p.medicalClearanceRecommended, workouts: workoutsFor(p.daysPerWeek),
-      eligible: eligible.map((e) => ({ id: e.id, name: e.namePt, muscle: e.muscle, pattern: e.pattern, equipment: e.equipment })),
+      // curados primeiro; a lista vai no prompt, então os extras entram com limite
+      eligible: [...eligible.filter((e) => e.curated), ...eligible.filter((e) => !e.curated).slice(0, 150)]
+        .map((e) => ({ id: e.id, name: e.namePt, muscle: e.muscle, pattern: e.pattern, equipment: e.equipment })),
     };
     for (let attempt = 0; attempt < 2; attempt++) {
       try {

@@ -701,7 +701,11 @@
                         "kettlebell",
                         "colchonete",
                         "paralelas",
-                        "argolas"
+                        "argolas",
+                        "bola_suica",
+                        "rolo",
+                        "trx",
+                        "step"
                       ]
                     }
                   },
@@ -931,7 +935,11 @@
                         "kettlebell",
                         "colchonete",
                         "paralelas",
-                        "argolas"
+                        "argolas",
+                        "bola_suica",
+                        "rolo",
+                        "trx",
+                        "step"
                       ]
                     }
                   },
@@ -1184,6 +1192,29 @@
           }
         ],
         "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/exercises/{id}/guide": {
+      "post": {
+        "tags": [
+          "catálogo"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
         "responses": {
           "200": {
             "description": "Default Response"
@@ -1588,6 +1619,17 @@
                           "minimum": 0,
                           "maximum": 1000,
                           "nullable": true
+                        },
+                        "superset_next": {
+                          "type": "boolean"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "main",
+                            "warmup",
+                            "cooldown"
+                          ]
                         }
                       },
                       "required": [
@@ -1600,7 +1642,7 @@
                       "additionalProperties": false
                     },
                     "minItems": 1,
-                    "maxItems": 15
+                    "maxItems": 20
                   }
                 },
                 "required": [

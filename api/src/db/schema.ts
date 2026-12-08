@@ -140,6 +140,7 @@ export const exercises = pgTable('exercises', {
   step: integer(), // posição na cadeia: 0 = mais fácil
   cues: text().array().notNull().default(sql`'{}'::text[]`),
   mistakes: text().array().notNull().default(sql`'{}'::text[]`),
+  cuesSource: text(), // null = curado à mão · 'ia' = passo a passo gerado pela IA sob demanda
   search: text().notNull(),
   aliases: text().array().notNull().default(sql`'{}'::text[]`),
   curated: boolean().notNull().default(false),
@@ -193,6 +194,8 @@ export const planExercises = pgTable('plan_exercises', {
   repMax: integer().notNull(),
   targetKg: real(),
   restSeconds: integer().notNull(),
+  supersetNext: boolean().notNull().default(false), // bi-set: faz o próximo exercício em seguida, sem descanso
+  role: text().notNull().default('main'), // main | warmup (aquecimento) | cooldown (alongamento final)
 }, (t) => [index('plan_exercises_pw_idx').on(t.planWorkoutId)]);
 
 // ---------------------------------------------------------------------------

@@ -7,7 +7,7 @@ export const GOAL_LABEL = { hipertrofia: 'Ganhar massa muscular', forca: 'Ficar 
 export const GOAL_KEY = Object.fromEntries(Object.entries(GOAL_LABEL).map(([k, v]) => [v, k]));
 export const EXP_KEY = { 'Nunca treinei': 'nunca', 'Menos de 6 meses': 'lt_6m', '6 meses a 2 anos': '6m_2a', 'Mais de 2 anos': 'gt_2a' };
 export const SEX_KEY = { Feminino: 'F', Masculino: 'M', 'Prefiro não dizer': 'nao_informado' };
-export const EQUIP_KEY = { Halteres: 'halteres', 'Elástico': 'elastico', 'Barra fixa': 'barra_fixa', Banco: 'banco', Kettlebell: 'kettlebell', Colchonete: 'colchonete', Paralelas: 'paralelas', Argolas: 'argolas' };
+export const EQUIP_KEY = { Halteres: 'halteres', 'Elástico': 'elastico', 'Barra fixa': 'barra_fixa', Banco: 'banco', Kettlebell: 'kettlebell', Colchonete: 'colchonete', Paralelas: 'paralelas', Argolas: 'argolas', 'Bola suíça': 'bola_suica', 'Rolo de liberação': 'rolo', 'TRX (fita de suspensão)': 'trx', 'Step ou degrau': 'step' };
 export const LIMIT_KEY = { Ombro: 'ombro', Joelho: 'joelho', Lombar: 'lombar', Punho: 'punho', Quadril: 'quadril', Outra: 'outra' };
 export const MEAL_KEY = { 'Café da manhã': 'cafe', 'Almoço': 'almoco', Lanche: 'lanche', Jantar: 'jantar' };
 export const MEAL_SLOT = Object.fromEntries(Object.entries(MEAL_KEY).map(([k, v]) => [v, k]));
@@ -29,6 +29,7 @@ export const mapPlan = (plan) => ({
     id: w.code, pwId: w.id, name: w.name, focus: w.focus.map((f) => FOCUS[f] || cap(f)).join(' · '), minutes: w.est_minutes, day: '',
     exercises: w.exercises.map((e) => ({
       ex: e.exercise_id, peId: e.id, last: e.last || '—', target: e.target, rest: e.rest_seconds, repMin: e.rep_min, repMax: e.rep_max, timed: e.timed,
+      supersetNext: !!e.superset_next, role: e.role || 'main',
       sets: Array.from({ length: e.sets }, () => ({ kg: e.target_kg ?? 0, reps: e.rep_max, done: false })),
     })),
   })),

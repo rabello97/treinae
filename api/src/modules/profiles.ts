@@ -14,7 +14,7 @@ import { ageFrom, localDate } from '../lib/time.js';
 import { badRequest, forbidden, notFound, paymentRequired, unprocessable } from '../lib/errors.js';
 
 export const PALETTES = ['lima', 'brasa', 'oceano', 'menta', 'orquidea', 'ametista', 'sol'] as const;
-const EQUIPMENT = ['halteres', 'elastico', 'barra_fixa', 'banco', 'kettlebell', 'colchonete', 'paralelas', 'argolas'] as const;
+const EQUIPMENT = ['halteres', 'elastico', 'barra_fixa', 'banco', 'kettlebell', 'colchonete', 'paralelas', 'argolas', 'bola_suica', 'rolo', 'trx', 'step'] as const;
 const REGIONS = ['ombro', 'joelho', 'lombar', 'punho', 'quadril', 'outra'] as const;
 
 const id = z.object({ id: z.string().uuid() });

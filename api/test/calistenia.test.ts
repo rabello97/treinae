@@ -42,14 +42,17 @@ describe('calistenia', () => {
   it('fechou o topo duas vezes → próxima variação no plano', async () => {
     const { c, profileId, plan } = await onboarded({ anamnesis: { place: 'calistenia', home_equipment: [], experience: 'nunca', days_per_week: 3, minutes_per_session: 45 } });
     const A = plan.workouts[0];
-    expect(A.exercises[0].exercise_id).toBe('flexao-inclinada');
+    // o treino abre com aquecimento e fecha com alongamento; o primeiro principal é a flexão
+    expect(A.exercises[0].role).toBe('warmup');
+    expect(A.exercises.at(-1).role).toBe('cooldown');
+    expect(A.exercises.find((e: any) => e.role === 'main').exercise_id).toBe('flexao-inclinada');
     await workout(c, profileId, A, 12, 2 * 86400_000);
     const s2 = await workout(c, profileId, (await c.get(`/plan-workouts/${A.id}`)).body, 12, 3600_000);
     const move = s2.next_targets.find((t: any) => t.exercise_id === 'flexao-inclinada');
     expect(move.reason).toBe('proxima_variacao');
     expect(move.to_exercise_id).toBe('flexao');
     const after = (await c.get(`/plan-workouts/${A.id}`)).body;
-    expect(after.exercises[0].exercise_id).toBe('flexao');
+    expect(after.exercises.find((e: any) => e.role === 'main').exercise_id).toBe('flexao');
   });
 
   it('biblioteca filtra calistenia', async () => {

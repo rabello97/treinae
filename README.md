@@ -6,7 +6,8 @@ App de treino e alimentação para a família, com um **personal de IA** que mon
 
 - **PWA**: instala na tela inicial, abre em tela cheia, funciona sem internet na academia
 - **Personal IA**: plano gerado a partir da anamnese, troca de exercício, chat durante o treino, relato de dor
-- **Execução de treino**: séries, timer de descanso com notificação, tela sempre acesa, recordes
+- **Execução de treino**: séries, timer de descanso com notificação, cronômetro para exercícios por tempo, anilhas por lado da barra, bi-set, anotação por exercício, tela sempre acesa, recordes
+- **Plano**: aquecimento no início e alongamento no fim de cada treino; usa os ~1.600 exercícios (curados têm preferência); botão em Progresso para refazer avaliação e treino
 - **Alimentação**: refeições com a tabela TACO, meta calórica e macros
 - **Progresso**: histórico, recordes, mapa muscular, sequência de dias
 - **Família**: vários perfis numa conta, cada um com sua paleta de cores
@@ -56,7 +57,7 @@ Sem `VITE_API_URL` o front roda em **modo demonstração** (dados de exemplo e l
 | Contrato OpenAPI + schema do plano da IA | ✅ gerados |
 | Backend (74 rotas, 49 testes) | ✅ pronto |
 | Deploy (Railway + Vercel) | ⏳ configurar variáveis |
-| IA do personal | ⏳ escolher provedor (hoje: template + regras) |
+| IA do personal | ✅ ligada no Railway (`AI_PROVIDER` + chave); sem isso cai no template + regras |
 | Login Google/Apple, pagamento, push | ⏳ preencher chaves |
 | Publicação nas lojas | ⏳ a fazer |
 

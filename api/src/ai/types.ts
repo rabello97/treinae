@@ -34,4 +34,8 @@ export interface AIProvider {
   generatePlan(input: PlanInput): Promise<unknown | null>;
   chat(input: ChatInput): Promise<ChatOutput>;
   note(prompt: string): Promise<string | null>;
+  // passo a passo de um exercício do catálogo (null = sem IA)
+  exerciseGuide(ex: GuideInput): Promise<unknown | null>;
 }
+
+export type GuideInput = { name: string; name_en: string | null; muscle: string; equipment: string; category: string };

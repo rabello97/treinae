@@ -29,6 +29,13 @@
       "when": 1796739805757,
       "tag": "0003_catalogo_ampliado",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796742274136,
+      "tag": "0004_bi_set_aquecimento_guia",
+      "breakpoints": true
     }
   ]
 }

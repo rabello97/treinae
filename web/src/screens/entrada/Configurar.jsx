@@ -83,7 +83,7 @@ const EXP = [
   { v: '6 meses a 2 anos', s: 'Já conhece os principais exercícios' },
   { v: 'Mais de 2 anos', s: 'Treino com mais volume e variação' },
 ];
-const EQUIP = ['Halteres', 'Elástico', 'Barra fixa', 'Banco', 'Kettlebell', 'Colchonete', 'Nada'];
+const EQUIP = ['Halteres', 'Elástico', 'Barra fixa', 'Banco', 'Kettlebell', 'Colchonete', 'Bola suíça', 'Rolo de liberação', 'TRX (fita de suspensão)', 'Step ou degrau', 'Nada'];
 const CAL_EQUIP = ['Barra fixa', 'Paralelas', 'Argolas', 'Nada'];
 // dias sugeridos com descanso entre eles (0 = domingo)
 export const suggestWeekdays = (n) => ({ 1: [3], 2: [2, 5], 3: [1, 3, 5], 4: [1, 2, 4, 6], 5: [1, 2, 3, 5, 6], 6: [1, 2, 3, 4, 5, 6] }[Math.min(6, Math.max(1, n))]);
@@ -106,7 +106,9 @@ export function Anamnese({ step: initialStep = 0, redo, from }) {
   const [dir, setDir] = useState(1);
   const [a, setA] = useState({
     goal: redo ? profile.goal : null, exp: null, birth: '', sex: null, height: redo ? profile.heightCm ?? null : null, weight: redo ? profile.weightKg ?? null : null,
-    weekdays: profile.weekdays?.length ? profile.weekdays : suggestWeekdays(profile.days || 3), minutes: profile.minutes || 60, place: profile.place || null, equip: [],
+    weekdays: profile.weekdays?.length ? profile.weekdays : suggestWeekdays(profile.days || 3), minutes: profile.minutes || 60, place: profile.place || null,
+    // refazendo: já vem marcado o que a pessoa tinha em casa
+    equip: redo ? (profile.homeEquipment || []).map((k) => Object.keys(live.EQUIP_KEY).find((n) => live.EQUIP_KEY[n] === k)).filter(Boolean) : [],
     limits: [], notes: '', parq: [null, null, null, null, null],
   });
   const set = (k, v) => setA((x) => ({ ...x, [k]: v }));
