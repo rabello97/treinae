@@ -283,7 +283,8 @@ def main():
             muscle = WG_MUSCLE.get(e['primaryMuscle'], 'Core')
             sec = [WG_MUSCLE[m] for m in e.get('secondaryMuscles', []) if m in WG_MUSCLE]
             level = 'Iniciante' if raw_equip == 'Bodyweight' else 'Intermediário'
-            frames = [WG_MEDIA + f['path'] for f in sorted(e['frames'], key=lambda f: f['index'])]
+            # o pacote publicado no npm (o que o jsDelivr serve) traz os quadros em PNG, não SVG
+            frames = [WG_MEDIA + re.sub(r'\.svg$', '.png', f['path']) for f in sorted(e['frames'], key=lambda f: f['index'])]
             timed = e['exerciseType'] in ('duration', 'distance_duration')
             source_id = e['slug']
         else:

@@ -147,7 +147,7 @@ const figFor = (name, muscle) => FIG_BY_NAME.find(([re]) => re.test(name))?.[1] 
 const imgOf = (x) => {
   if (!x.i) return null;
   if (x.id.startsWith('fx-')) return x.i.map((p) => FX_MEDIA + p);
-  if (x.id.startsWith('wg-')) { const slug = x.id.slice(3); return [1, 2, 3].map((n) => `${WG_MEDIA}${slug}/frame-${n}.svg`); }
+  if (x.id.startsWith('wg-')) { const slug = x.id.slice(3); return [1, 2, 3].map((n) => `${WG_MEDIA}${slug}/frame-${n}.png`); }
   return null;
 };
 export const EXTRA = CATALOG_EXTRA.map((x) => ({

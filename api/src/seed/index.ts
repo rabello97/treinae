@@ -140,7 +140,9 @@ export async function seedIfEmpty(log: { info: (o: unknown, m?: string) => void 
     [x.pattern, [...x.stresses].sort().join(','), [...x.home].sort().join(','), x.category, x.muscle].join('|');
   const inDb = new Map((await db.select({ id: exercises.id, pattern: exercises.pattern, stresses: exercises.stresses, home: exercises.requiresHome, category: exercises.category, muscle: exercises.muscle })
     .from(exercises).where(eq(exercises.curated, false))).map((r) => [r.id, sig(r)]));
-  const changed = extraFile.exercises.some((e) => inDb.get(e.id) !== sig({ ...e, category: e.type }));
+  // mídia: alguma URL do arquivo ainda não está no banco (ex.: troca de formato das imagens)?
+  const mediaInDb = new Set((await db.select({ url: exerciseMedia.url }).from(exerciseMedia)).map((m) => m.url));
+  const changed = extraFile.exercises.some((e) => inDb.get(e.id) !== sig({ ...e, category: e.type }) || e.img.some((u) => !mediaInDb.has(u)));
   const [{ f }] = await db.select({ f: sql<number>`count(*)::int` }).from(foods);
   const foodsInFile = (dataFile('foods.json') as unknown[]).length;
   if (n < CURATED.length || total < CURATED.length + extraInFile || changed || f < foodsInFile) log.info(await seedAll(), 'seed aplicado');
