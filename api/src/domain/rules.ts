@@ -218,7 +218,7 @@ export function kcalGoal(p: { sex?: string | null; weightKg?: number | null; hei
 // grupo exibido no mapa do corpo para cada músculo do catálogo
 export const MUSCLE_GROUP: Record<string, string> = {
   'Peito': 'peito', 'Costas': 'costas', 'Ombros': 'ombros', 'Ombro anterior': 'ombros', 'Bíceps': 'biceps', 'Antebraço': 'biceps',
-  'Tríceps': 'triceps', 'Core': 'core', 'Pernas': 'pernas', 'Glúteos': 'gluteos', 'Posterior': 'posterior', 'Lombar': 'lombar',
+  'Tríceps': 'triceps', 'Core': 'core', 'Pernas': 'pernas', 'Panturrilha': 'pernas', 'Glúteos': 'gluteos', 'Posterior': 'posterior', 'Lombar': 'lombar',
 };
 
 // séries efetivas: principal = 1, secundário = 0,5. Top 2 = "hi", resto trabalhado = "mid".

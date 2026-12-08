@@ -801,6 +801,9 @@ textarea.input { height: 6rem; padding: .875rem 1rem; resize: none; line-height:
 @keyframes rep-frame { 0%, 32% { opacity: 0; } 46%, 82% { opacity: 1; } 96%, 100% { opacity: 0; } }
 .ex-photo.live .f1 { animation: rep-frame 2.6s ease-in-out infinite; }
 .ex-photo .art-tag { z-index: 2; }
+/* ilustrações do Workout Guide: traço branco em SVG transparente, sempre sobre fundo escuro */
+.ex-svg { background: #1C1F23; }
+.ex-svg img { object-fit: contain; padding: 8%; box-sizing: border-box; }
 :root[data-mode='dark'] .ex-photo::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); border-radius: inherit; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .ex-photo.live .f1 { animation: none; opacity: 0; } }
 :root[data-reduce-motion='true'] .ex-photo.live .f1 { animation: none; opacity: 0; }

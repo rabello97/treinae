@@ -8,7 +8,7 @@ Front-end completo do Treinaê como **PWA** (Progressive Web App), em **React + 
 
 ## Fotos dos exercícios
 
-As fotos (início e fim de cada movimento) vêm do [free-exercise-db](https://github.com/yuhonas/free-exercise-db), em domínio público (Unlicense). Ficam em `src/assets/exercicios/<id>-0.jpg` e `<id>-1.jpg`; nas telas de destaque elas se alternam com crossfade, como um GIF. Para trocar por GIFs/vídeos próprios, basta mudar o componente `ExArt` em `src/ui/kit.jsx`.
+Os 54 exercícios curados têm fotos locais em `src/assets/exercicios/` (free-exercise-db, domínio público). O catálogo ampliado (`src/data/catalog-extra.json`, gerado por `scripts/catalog/build_catalog.py`) usa imagens remotas: fotos do free-exercise-db (GitHub) e ilustrações SVG do Workout Guide (jsDelivr, CC BY-SA 4.0, crédito na tela do exercício). O service worker guarda essas imagens depois da primeira visualização. Sem imagem, o `ExArt` mostra a ilustração reserva.
 
 ## Rodar
 

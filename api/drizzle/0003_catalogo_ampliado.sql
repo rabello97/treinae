@@ -1,0 +1,1 @@
+ALTER TABLE "exercises" ADD COLUMN "category" text DEFAULT 'forca' NOT NULL;

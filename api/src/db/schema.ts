@@ -134,6 +134,7 @@ export const exercises = pgTable('exercises', {
   pattern: text().notNull(),
   stresses: text().array().notNull().default(sql`'{}'::text[]`), // regiões exigidas: ombro, joelho, lombar, punho, quadril
   timed: boolean().notNull().default(false), // reps = segundos (prancha)
+  category: text().notNull().default('forca'), // forca | alongamento | mobilidade | cardio | pliometria | olimpico | strongman
   baseKg: real(), // carga de referência (intermediário, 78 kg)
   chain: text(), // cadeia de progressão da calistenia (flexao, barra, pernas…)
   step: integer(), // posição na cadeia: 0 = mais fácil

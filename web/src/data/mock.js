@@ -97,7 +97,9 @@ export const WEEK_KCAL = [2180, 2420, 1980, 2310, 2240, 2650, 1588];
 export const KCAL_GOAL = 2400;
 
 export const COACH_REPLIES = {
-  'Como faço?': (ex) => `No ${ex.name.toLowerCase()}: ${ex.cues.slice(0, 2).join('; ').toLowerCase()}. Se quiser, abro o passo a passo completo.`,
+  'Como faço?': (ex) => ex.cues.length
+    ? `No ${ex.name.toLowerCase()}: ${ex.cues.slice(0, 2).join('; ').toLowerCase()}. Se quiser, abro o passo a passo completo.`
+    : `No ${ex.name.toLowerCase()}, comece leve, controle a descida em 2 segundos e pare se perder a postura. Com a IA ligada eu te passo o passo a passo completo.`,
   'Quero mais difícil': () => 'Fechado. Subo 2,5 kg nas séries restantes e mantenho as repetições. Se a última ficar muito pesada, me avisa.',
   'Está fácil demais?': () => 'Se você termina com 3 ou mais repetições sobrando, sim. Nesse caso eu aumento a carga na próxima série.',
 };

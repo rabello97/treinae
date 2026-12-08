@@ -267,7 +267,14 @@ export function StoreProvider({ children }) {
           setPlanExercises: (planId, exercises) => changePlan(planId, () => exercises),
           removeFromPlan: (planId, idx) => changePlan(planId, (ex) => ex.filter((_, i) => i !== idx)),
           restoreToPlan: (planId, idx, item) => changePlan(planId, (ex) => { const a = [...ex]; a.splice(idx, 0, item); return a; }),
-          addToPlan: (planId, exId) => changePlan(planId, (ex) => [...ex, { ex: exId, last: '—', target: '3 × 10', rest: 75, repMin: 10, repMax: 10, sets: [0, 1, 2].map(() => ({ kg: 10, reps: 10, done: false })) }]),
+          addToPlan: (planId, exId) => changePlan(planId, (ex) => {
+            // padrão sensato pelo tipo: alongamento/cardio por tempo, peso corporal sem carga
+            const e = exById(exId) || {};
+            const timed = !!e.timed;
+            const reps = timed ? 30 : 10;
+            const kg = e.bodyweight || timed ? 0 : 10;
+            return [...ex, { ex: exId, last: '—', target: timed ? '3 × 30 s' : '3 × 10', rest: timed ? 30 : 75, repMin: reps, repMax: reps, sets: [0, 1, 2].map(() => ({ kg, reps, done: false })) }];
+          }),
           resetPlan: async () => {
             if (!LIVE) { up(() => ({ plan: clonePlan() })); return; }
             const meta = sRef.current.planMeta;

@@ -46,6 +46,12 @@ export default defineConfig(({ mode }) => ({
             navigateFallback: 'index.html',
             navigateFallbackDenylist: [/\/(privacidade|termos)\.html$/],   // páginas públicas abrem como página, não como app
             cleanupOutdatedCaches: true,
+            // imagens do catálogo ampliado (fotos e ilustrações remotas): ficam em cache depois da 1ª vez
+            runtimeCaching: [{
+              urlPattern: ({ url }) => url.hostname === 'raw.githubusercontent.com' || url.hostname === 'cdn.jsdelivr.net',
+              handler: 'CacheFirst',
+              options: { cacheName: 'exercicios-img', expiration: { maxEntries: 1500, maxAgeSeconds: 60 * 60 * 24 * 90 }, cacheableResponse: { statuses: [0, 200] } },
+            }],
             // push e clique na notificação
             importScripts: ['push-sw.js'],
           },
@@ -55,5 +61,9 @@ export default defineConfig(({ mode }) => ({
   resolve: mode === 'single' ? { alias: { 'virtual:pwa-register': '/src/lib/pwa-stub.js' } } : undefined,
   build: mode === 'single'
     ? { outDir: 'dist-single', assetsInlineLimit: 100_000_000 }
-    : { outDir: 'dist' },
+    : {
+      outDir: 'dist',
+      // catálogo de exercícios (~1.600 itens) em arquivo próprio: muda pouco e fica em cache separado do app
+      rollupOptions: { output: { manualChunks: (id) => (id.includes('catalog-extra.json') ? 'catalogo' : undefined) } },
+    },
 }));

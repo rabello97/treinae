@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Reorder, useDragControls } from 'motion/react';
 import { useNav, useScreen } from '../../nav/nav';
 import { useStore, LIVE } from '../../store';
@@ -6,7 +6,7 @@ import { useRemote } from '../../api/remote';
 import * as live from '../../api/live';
 import { Screen, Btn, Tap, ExArt, Chip, Seg, Stepper, Empty, Avatar, Row, NavIcon } from '../../ui/kit';
 import Icon from '../../ui/Icon';
-import { EXERCISES, MUSCLES, exById, substitutes, chainOf, placeLabel, goalShort } from '../../data/exercises';
+import { ALL_EXERCISES, MUSCLES, TYPES, SOURCE_CREDIT, exById, substitutes, chainOf, placeLabel, goalShort } from '../../data/exercises';
 import { WeekdayPicker } from '../../ui/kit';
 import { daysSentence } from '../entrada/Configurar';
 import { LOAD_HISTORY } from '../../data/mock';
@@ -64,7 +64,7 @@ export default function Treinos() {
 
       <div className="section">
         <div className="list">
-          <Row icon="search" iconKind="acc" title="Biblioteca de exercícios" sub={`${EXERCISES.length} exercícios com passo a passo`} onClick={() => nav.push('library')} />
+          <Row icon="search" iconKind="acc" title="Biblioteca de exercícios" sub={`${ALL_EXERCISES.length.toLocaleString('pt-BR')} exercícios para casa e academia`} onClick={() => nav.push('library')} />
           <Row icon="calendar" title="Histórico de treinos" sub="Calendário e sessões anteriores" onClick={() => nav.push('history')} />
         </div>
       </div>
@@ -73,47 +73,65 @@ export default function Treinos() {
 }
 
 // ---------------- Biblioteca ----------------
+const PAGE = 60;
+const fold = (t) => t.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
 export function Library({ pickFor }) {
   const nav = useNav();
   const { act, showToast } = useStore();
   const [q, setQ] = useState('');
   const [muscle, setMuscle] = useState(null);
   const [place, setPlace] = useState('todos');
+  const [type, setType] = useState(null);
+  const [onlyImg, setOnlyImg] = useState(false);
+  const [shown, setShown] = useState(PAGE);
+  useEffect(() => setShown(PAGE), [q, muscle, place, type, onlyImg]);
   const list = useMemo(() => {
-    const n = q.trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
-    return EXERCISES.filter((e) =>
-      (!muscle || e.muscle === muscle) &&
-      (place === 'todos' || (place === 'calistenia' ? e.bodyweight : e.place === place || e.place === 'ambos')) &&
-      (!n || (e.name + ' ' + e.muscle + ' ' + e.equip).toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').includes(n)));
-  }, [q, muscle, place]);
+    const terms = fold(q.trim()).split(/\s+/).filter(Boolean);
+    return ALL_EXERCISES.filter((e) => {
+      if (muscle && e.muscle !== muscle) return false;
+      if (place !== 'todos' && !(place === 'calistenia' ? e.bodyweight : e.place === place || e.place === 'ambos')) return false;
+      if (type && e.type !== type) return false;
+      if (onlyImg && !(e.curated || e.img)) return false;
+      if (!terms.length) return true;
+      const hay = e._hay ||= fold(`${e.name} ${e.en || ''} ${e.muscle} ${e.equip}`);
+      return terms.every((t) => hay.includes(t));
+    });
+  }, [q, muscle, place, type, onlyImg]);
+  const clear = () => { setQ(''); setMuscle(null); setPlace('todos'); setType(null); setOnlyImg(false); };
   return (
     <Screen large title={pickFor ? 'Adicionar exercício' : 'Biblioteca'} backLabel="Voltar">
       <div className="pad col gap-s">
-        <label className="search"><Icon name="search" size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar exercício ou equipamento" aria-label="Buscar" />{q && <button onClick={() => setQ('')} aria-label="Limpar busca"><Icon name="x" size={16} /></button>}</label>
+        <label className="search"><Icon name="search" size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar exercício, músculo ou equipamento" aria-label="Buscar" />{q && <button onClick={() => setQ('')} aria-label="Limpar busca"><Icon name="x" size={16} /></button>}</label>
         <Seg options={[{ value: 'todos', label: 'Todos' }, { value: 'casa', label: 'Casa' }, { value: 'academia', label: 'Academia' }, { value: 'calistenia', label: 'Calistenia' }]} value={place} onChange={setPlace} label="Local" />
       </div>
-      <div className="chips mt-m" style={{ margin: '1rem 0 0' }}>
+      <div className="chips mt-m" style={{ margin: '1rem 0 0' }} aria-label="Tipo">
+        <Chip on={!type && !onlyImg} onClick={() => { setType(null); setOnlyImg(false); }}>Todos os tipos</Chip>
+        <Chip on={onlyImg} onClick={() => setOnlyImg(!onlyImg)}>Com imagem</Chip>
+        {TYPES.map((t) => <Chip key={t.value} on={type === t.value} onClick={() => setType(type === t.value ? null : t.value)}>{t.label}</Chip>)}
+      </div>
+      <div className="chips" style={{ margin: '.5rem 0 0' }} aria-label="Músculo">
         <Chip on={!muscle} onClick={() => setMuscle(null)}>Todos</Chip>
         {MUSCLES.map((m) => <Chip key={m} on={muscle === m} onClick={() => setMuscle(muscle === m ? null : m)}>{m}</Chip>)}
       </div>
       <div className="section" style={{ marginTop: '1rem' }}>
         {list.length === 0 ? (
-          <Empty icon="search" title="Nada encontrado" text="Tente outro nome, músculo ou tire os filtros." action={<Btn kind="tinted" size="sm" onClick={() => { setQ(''); setMuscle(null); setPlace('todos'); }}>Limpar filtros</Btn>} />
+          <Empty icon="search" title="Nada encontrado" text="Tente outro nome, músculo ou tire os filtros." action={<Btn kind="tinted" size="sm" onClick={clear}>Limpar filtros</Btn>} />
         ) : (
           <div className="list">
-            {list.map((e) => (
+            {list.slice(0, shown).map((e) => (
               <Tap key={e.id} className="list-row" onClick={() => {
                 if (pickFor) { act.addToPlan(pickFor, e.id); haptics.success(); showToast(`${e.name} adicionado ao Treino ${pickFor}`); nav.pop(); }
                 else nav.push('exercise', { id: e.id });
               }}>
                 <ExArt id={e.id} size={48} radius={12} />
-                <span className="grow col" style={{ gap: 2 }}><span className="t-h3">{e.name}</span><span className="t-cap ell">{e.muscle} · {e.equip}</span></span>
+                <span className="grow col" style={{ gap: 2, minWidth: 0 }}><span className="t-h3">{e.name}</span><span className="t-cap ell">{e.muscle} · {e.equip}</span></span>
                 {pickFor ? <Icon name="plus" size={20} className="acc-t" /> : <Icon name="fwd" size={18} className="chev dim" />}
               </Tap>
             ))}
           </div>
         )}
-        <p className="t-cap" style={{ textAlign: 'center', marginTop: '.75rem' }}>{list.length} exercícios</p>
+        {list.length > shown && <div className="row" style={{ justifyContent: 'center', marginTop: '.75rem' }}><Btn kind="tinted" size="sm" onClick={() => setShown((n) => n + PAGE * 2)}>Mostrar mais</Btn></div>}
+        <p className="t-cap" style={{ textAlign: 'center', marginTop: '.75rem' }}>{list.length.toLocaleString('pt-BR')} exercícios</p>
       </div>
     </Screen>
   );
@@ -135,6 +153,7 @@ export function Exercise({ id = 'supino-reto' }) {
       <div className="pad"><div style={{ aspectRatio: '1.3' }}><ExArt id={ex.id} size="fill" radius={24} live /></div></div>
       <div className="pad mt-m col gap-s">
         <h1 className="t-title" style={{ margin: 0 }}>{ex.name}</h1>
+        {ex.extra && ex.en && <span className="t-cap dim" style={{ marginTop: '-.25rem' }}>{ex.en}</span>}
         <div className="row wrap gap-xs"><Chip sm tint>{ex.muscle}</Chip>{ex.sec.map((m) => <Chip sm key={m}>{m}</Chip>)}<Chip sm>{ex.level}</Chip></div>
         <div className="row gap-l mt-s t-cap"><span className="row gap-xs"><Icon name="dumbbell" size={16} />{ex.equip}</span><span className="row gap-xs"><Icon name={ex.place === 'academia' ? 'gym' : 'home'} size={16} />{ex.place === 'ambos' ? 'Casa ou academia' : ex.place === 'casa' ? 'Em casa' : 'Academia'}</span></div>
       </div>
@@ -164,21 +183,30 @@ export function Exercise({ id = 'supino-reto' }) {
       )}
       <div className="section">
         <div className="section-h"><span className="t-h2">Como fazer</span></div>
-        <ol className="list" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-          {ex.cues.map((c, i) => (
-            <li key={i} className="list-row no-icon" style={{ alignItems: 'flex-start' }}>
-              <span className="num-md tnum acc-t" style={{ width: '1.5rem', fontSize: '1.125rem' }}>{i + 1}</span>
-              <span className="t-body grow">{c}</span>
-            </li>
-          ))}
-        </ol>
+        {ex.cues.length > 0 ? (
+          <ol className="list" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+            {ex.cues.map((c, i) => (
+              <li key={i} className="list-row no-icon" style={{ alignItems: 'flex-start' }}>
+                <span className="num-md tnum acc-t" style={{ width: '1.5rem', fontSize: '1.125rem' }}>{i + 1}</span>
+                <span className="t-body grow">{c}</span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <div className="card col gap-s">
+            <span className="t-sub">Esse exercício ainda não tem passo a passo escrito. O personal explica a execução, os cuidados e quanto de carga usar.</span>
+            <Btn kind="tinted" size="sm" icon="chat" onClick={() => nav.openSheet('coach', { exerciseId: ex.id, ask: `Como faço ${ex.name.toLowerCase()}?` })}>Pedir passo a passo ao personal</Btn>
+          </div>
+        )}
       </div>
-      <div className="section">
-        <div className="section-h"><span className="t-h2">Erros comuns</span></div>
-        <div className="list">
-          {ex.mistakes.map((m, i) => <div key={i} className="list-row"><span className="ri danger"><Icon name="x" size={16} stroke={2.4} /></span><span className="t-body grow">{m}</span></div>)}
+      {ex.mistakes.length > 0 && (
+        <div className="section">
+          <div className="section-h"><span className="t-h2">Erros comuns</span></div>
+          <div className="list">
+            {ex.mistakes.map((m, i) => <div key={i} className="list-row"><span className="ri danger"><Icon name="x" size={16} stroke={2.4} /></span><span className="t-body grow">{m}</span></div>)}
+          </div>
         </div>
-      </div>
+      )}
       {subs.length > 0 && (
         <div className="section">
           <div className="section-h"><span className="t-h2">Variações</span><span className="t-cap">se a máquina estiver ocupada</span></div>
@@ -192,6 +220,11 @@ export function Exercise({ id = 'supino-reto' }) {
             ))}
           </div>
         </div>
+      )}
+      {ex.extra && SOURCE_CREDIT[ex.source] && (
+        <p className="t-cap dim" style={{ textAlign: 'center', margin: '1rem 1.5rem 0' }}>
+          {ex.img ? (ex.source === 'wg' ? 'Ilustração' : 'Fotos') : 'Dados'}: <a href={SOURCE_CREDIT[ex.source].url} target="_blank" rel="noreferrer">{SOURCE_CREDIT[ex.source].label}</a> · {SOURCE_CREDIT[ex.source].license}
+        </p>
       )}
     </Screen>
   );

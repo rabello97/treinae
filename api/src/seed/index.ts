@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
-import { sql } from 'drizzle-orm';
+import { and, eq, notInArray, sql } from 'drizzle-orm';
 import { db, sqlClient } from '../db/client.js';
 import { exercises, exerciseMedia, foods, legalDocuments } from '../db/schema.js';
 import { normalize } from '../lib/text.js';
@@ -21,32 +21,41 @@ const MEDIA_BASE = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/m
 const LICENSE = 'Unlicense (domínio público)';
 const ATTRIBUTION = 'free-exercise-db (github.com/yuhonas/free-exercise-db)';
 
+type ExtraEx = {
+  id: string; name: string; en: string; muscle: string; sec: string[]; equip: string; kind: string; home: string[];
+  place: 'academia' | 'casa' | 'ambos'; level: string; type: string; timed: boolean; img: string[]; source: string; sourceId: string;
+};
+type ExtraFile = { sources: Record<string, { license: string; attribution: string }>; count: number; exercises: ExtraEx[] };
+const SOURCE_NAME: Record<string, string> = { fx: 'free-exercise-db', wg: 'workout-guide', hx: 'exercises-dataset' };
+
 type FreeEx = { id: string; name: string; level: string; equipment: string | null; primary: string[]; secondary: string[]; category: string; images: string[] };
 
 export async function seedExercises() {
-  const curatedSources = new Set(CURATED.map((c) => c.source));
+  const curatedIds = new Set(CURATED.map((c) => c.id));
+  const full: FreeEx[] = dataFile('free-exercise-db.json');
   const rows = CURATED.map((c) => ({
     id: c.id, namePt: c.name, nameEn: c.en, muscle: c.muscle, secondary: c.sec, equipment: c.equip, equipmentKind: c.kind,
     requiresHome: c.home, place: c.place, level: c.level, pattern: c.pattern, stresses: c.stresses, timed: !!c.timed,
     baseKg: c.base, cues: c.cues, mistakes: c.mistakes, aliases: c.aliases, curated: true, source: 'free-exercise-db', sourceId: c.source || null,
-    chain: c.chain ?? null, step: c.step ?? null,
+    chain: c.chain ?? null, step: c.step ?? null, category: 'forca',
     search: normalize([c.name, c.en, c.muscle, ...c.aliases].join(' ')),
   }));
-  // Catálogo completo do free-exercise-db (nomes em inglês, fica fora da biblioteca padrão até ser traduzido)
-  const full: FreeEx[] = dataFile('free-exercise-db.json');
-  for (const e of full) {
-    if (curatedSources.has(e.id)) continue;
-    if (e.category === 'stretching' || e.category === 'cardio') continue;
-    const muscle = MUSCLE_PT[e.primary[0]] ?? 'Core';
+  // Catálogo ampliado (free-exercise-db + workout-guide + exercises-dataset), já traduzido.
+  // Gerado por scripts/catalog/build_catalog.py. Fica fora do planejador automático (curated: false),
+  // mas aparece na biblioteca e pode ser adicionado ao treino.
+  const extra: ExtraFile = dataFile('catalog-extra.json');
+  const extraMedia = new Map<string, { urls: string[]; license: string; attribution: string }>();
+  for (const e of extra.exercises) {
+    if (curatedIds.has(e.id)) continue;
     rows.push({
-      id: 'fx-' + e.id.toLowerCase().replace(/_/g, '-'), namePt: e.name, nameEn: e.name, muscle,
-      secondary: [...new Set(e.secondary.map((m) => MUSCLE_PT[m]).filter((m): m is string => !!m && m !== muscle))],
-      equipment: e.equipment ?? 'peso corporal', equipmentKind: EQUIP_KIND[e.equipment ?? 'body only'] ?? 'maquina',
-      requiresHome: [], place: e.equipment === 'body only' || !e.equipment ? 'ambos' : 'academia',
-      level: e.level === 'beginner' ? 'Iniciante' : e.level === 'expert' ? 'Avançado' : 'Intermediário',
-      pattern: 'outro', stresses: [], timed: false, baseKg: null, cues: [], mistakes: [], aliases: [], curated: false, chain: null, step: null,
-      source: 'free-exercise-db', sourceId: e.id, search: normalize(`${e.name} ${muscle}`),
+      id: e.id, namePt: e.name, nameEn: e.en, muscle: e.muscle, secondary: e.sec,
+      equipment: e.equip, equipmentKind: e.kind, requiresHome: e.home, place: e.place, level: e.level,
+      pattern: 'outro', stresses: [], timed: e.timed, baseKg: null, cues: [], mistakes: [], aliases: [], curated: false, chain: null, step: null,
+      category: e.type, source: SOURCE_NAME[e.source] ?? e.source, sourceId: e.sourceId,
+      search: normalize([e.name, e.en, e.muscle, e.equip].join(' ')),
     });
+    const src = extra.sources[e.source];
+    if (e.img.length) extraMedia.set(e.id, { urls: e.img, license: src?.license ?? '', attribution: src?.attribution ?? '' });
   }
   const byId = new Map(full.map((e) => [e.id, e]));
   await db.transaction(async (tx) => {
@@ -57,13 +66,30 @@ export async function seedExercises() {
           namePt: sql`excluded.name_pt`, nameEn: sql`excluded.name_en`, muscle: sql`excluded.muscle`, secondary: sql`excluded.secondary`,
           equipment: sql`excluded.equipment`, equipmentKind: sql`excluded.equipment_kind`, requiresHome: sql`excluded.requires_home`,
           place: sql`excluded.place`, level: sql`excluded.level`, pattern: sql`excluded.pattern`, stresses: sql`excluded.stresses`,
-          timed: sql`excluded.timed`, baseKg: sql`excluded.base_kg`, cues: sql`excluded.cues`, mistakes: sql`excluded.mistakes`,
-          aliases: sql`excluded.aliases`, curated: sql`excluded.curated`, search: sql`excluded.search`, chain: sql`excluded.chain`, step: sql`excluded.step`, sourceId: sql`excluded.source_id`, updatedAt: sql`now()`,
+          timed: sql`excluded.timed`, category: sql`excluded.category`, baseKg: sql`excluded.base_kg`, cues: sql`excluded.cues`, mistakes: sql`excluded.mistakes`,
+          aliases: sql`excluded.aliases`, curated: sql`excluded.curated`, search: sql`excluded.search`, chain: sql`excluded.chain`, step: sql`excluded.step`, source: sql`excluded.source`, sourceId: sql`excluded.source_id`, updatedAt: sql`now()`,
         },
       });
     }
+    // Exercícios não curados que saíram do catálogo (duplicatas da versão antiga, em inglês):
+    // apaga só os que ninguém usou em plano, sessão ou recorde.
+    const keep = rows.map((r) => r.id);
+    await tx.delete(exercises).where(and(
+      eq(exercises.curated, false), notInArray(exercises.id, keep),
+      sql`not exists (select 1 from plan_exercises p where p.exercise_id = ${exercises.id})`,
+      sql`not exists (select 1 from session_sets s where s.exercise_id = ${exercises.id})`,
+      sql`not exists (select 1 from session_swaps w where ${exercises.id} in (w.from_exercise_id, w.to_exercise_id))`,
+      sql`not exists (select 1 from personal_records r where r.exercise_id = ${exercises.id})`,
+    ));
     await tx.delete(exerciseMedia);
     const media = rows.flatMap((r) => {
+      const ex = extraMedia.get(r.id);
+      if (ex) {
+        // 2 quadros = início/fim; 3 quadros (workout-guide) = início, meio e fim
+        const kinds = ex.urls.length >= 3 ? ['start', 'mid', 'end'] : ['start', 'end'];
+        return ex.urls.slice(0, kinds.length).map((url, i) => ({ exerciseId: r.id, kind: kinds[i], url, license: ex.license, attribution: ex.attribution }));
+      }
+      if (!r.curated) return [];
       const imgs = r.sourceId ? byId.get(r.sourceId)?.images ?? [] : [];
       return imgs.slice(0, 2).map((img, i) => ({ exerciseId: r.id, kind: i === 0 ? 'start' : 'end', url: `${MEDIA_BASE}/${img}`, license: LICENSE, attribution: ATTRIBUTION }));
     });
@@ -102,10 +128,11 @@ export async function seedAll() {
 
 // Na subida do servidor: só popula se o catálogo estiver vazio ou desatualizado.
 export async function seedIfEmpty(log: { info: (o: unknown, m?: string) => void }) {
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(exercises).where(sql`${exercises.curated} = true`);
+  const [{ n, total }] = await db.select({ n: sql<number>`count(*) filter (where ${exercises.curated})::int`, total: sql<number>`count(*)::int` }).from(exercises);
+  const extraInFile = (dataFile('catalog-extra.json') as ExtraFile).count;
   const [{ f }] = await db.select({ f: sql<number>`count(*)::int` }).from(foods);
   const foodsInFile = (dataFile('foods.json') as unknown[]).length;
-  if (n < CURATED.length || f < foodsInFile) log.info(await seedAll(), 'seed aplicado');
+  if (n < CURATED.length || total < CURATED.length + extraInFile || f < foodsInFile) log.info(await seedAll(), 'seed aplicado');
   else await seedLegal();
 }
 

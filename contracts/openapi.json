@@ -1138,6 +1138,31 @@
           },
           {
             "schema": {
+              "type": "string",
+              "enum": [
+                "forca",
+                "alongamento",
+                "mobilidade",
+                "cardio",
+                "pliometria",
+                "olimpico",
+                "strongman"
+              ]
+            },
+            "in": "query",
+            "name": "category",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "with_media",
+            "required": false
+          },
+          {
+            "schema": {
               "type": "integer",
               "minimum": 1,
               "default": 1

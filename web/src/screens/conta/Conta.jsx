@@ -497,7 +497,7 @@ export function About() {
           <Row icon="doc" title="Licenças de código aberto" onClick={() => {}} />
           <Row icon="info" title="Site" value="treinae.app" onClick={() => {}} />
         </div>
-        <p className="t-cap" style={{ textAlign: 'center', marginTop: '1.25rem' }}>Feito em Curitiba · Base nutricional: Tabela TACO (Unicamp) · Fotos dos exercícios: free-exercise-db (domínio público) · Desenho anatômico: react-muscle-highlighter (MIT)</p>
+        <p className="t-cap" style={{ textAlign: 'center', marginTop: '1.25rem' }}>Feito em Curitiba · Base nutricional: Tabela TACO (Unicamp) · Exercícios: free-exercise-db (domínio público), Workout Guide de Bryl Lim e Everkinetic (CC BY-SA 4.0) e exercises-dataset (dados MIT) · Desenho anatômico: react-muscle-highlighter (MIT)</p>
       </div>
     </Screen>
   );

@@ -68,4 +68,14 @@ Sem `VITE_API_URL` o front roda em **modo demonstração** (dados de exemplo e l
 
 ## Créditos
 
-Fotos dos exercícios: [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (domínio público). Tabela nutricional: TACO (NEPA/Unicamp).
+Exercícios: [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (domínio público), [Workout Guide](https://github.com/bryllim/workout-guide) de Bryl Lim a partir de [Everkinetic](https://github.com/everkinetic/data) (ilustrações CC BY-SA 4.0) e [exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset) (só os dados, MIT; os GIFs de lá são © Gym visual e não são usados). Tabela nutricional: TACO (NEPA/Unicamp).
+
+### Catálogo de exercícios
+
+São ~1.630 exercícios: 54 curados (passo a passo, erros comuns, usados pelo planejador) e ~1.580 do catálogo ampliado, traduzidos para o português. Para regenerar depois de corrigir um nome em `scripts/catalog/translations.tsv`:
+
+```bash
+python3 scripts/catalog/build_catalog.py   # gera api/src/seed/data/catalog-extra.json e web/src/data/catalog-extra.json
+```
+
+O servidor reaplica o seed sozinho na subida quando o catálogo do banco tem menos exercícios que o arquivo.

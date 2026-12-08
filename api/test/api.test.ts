@@ -461,4 +461,44 @@ describe('família, push, exportação, sync e exclusão', () => {
     expect((await a.inject({ method: 'GET', url: '/exercises?all=true&per_page=100' })).json().items.length).toBe(100);
     expect((await a.inject({ method: 'GET', url: '/legal/termos' })).json().version).toBe(TERMS_VERSION);
   });
+
+  it('catálogo ampliado: traduzido, com categoria e mídia das três bases', async () => {
+    const a = await getApp();
+    const get = async (url: string) => (await a.inject({ method: 'GET', url })).json();
+    // biblioteca padrão continua só com os curados; com all=true entram os ~1.600 extras
+    expect((await get('/exercises?q=rosca%20zottman')).items).toHaveLength(0);
+    const zottman = (await get('/exercises?all=true&q=rosca%20zottman')).items;
+    expect(zottman.map((i: any) => i.name)).toContain('Rosca Zottman');
+    expect(zottman[0].curated).toBe(false);
+    // busca pelo nome em inglês também funciona
+    expect((await get('/exercises?all=true&q=zottman%20curl')).items.length).toBeGreaterThan(0);
+    // categoria e filtro de mídia
+    const along = (await get('/exercises?all=true&category=alongamento&per_page=100')).items;
+    expect(along.length).toBeGreaterThan(50);
+    expect(along.every((i: any) => i.category === 'alongamento')).toBe(true);
+    const withMedia = (await get('/exercises?all=true&with_media=true&muscle=Peito&per_page=100')).items;
+    expect(withMedia.every((i: any) => i.thumb_url)).toBe(true);
+    // free-exercise-db: 2 fotos · workout-guide: 3 quadros SVG · exercises-dataset: só dados
+    expect((await get('/exercises/fx-zottman-curl')).media).toMatchObject({ start_url: expect.stringMatching(/free-exercise-db/), end_url: expect.any(String), mid_url: null });
+    const wg = await get('/exercises/wg-hip-airplane');
+    expect(wg.name).toBe('Avião de quadril');
+    expect(wg.media.mid_url).toMatch(/workout-guide@.*frame-2\.svg$/);
+    expect(wg.media.license).toBe('CC BY-SA 4.0');
+    const hx = await get('/exercises/hx-0007');
+    expect(hx.name).toBe('Puxada lateral alternada');
+    expect(hx.media.start_url).toBeNull();
+    // paginação percorre o catálogo inteiro
+    const page = (await get('/exercises?all=true&per_page=100&page=3')).items;
+    expect(page.length).toBe(100);
+  });
+
+  it('extra do catálogo pode entrar no treino do usuário', async () => {
+    const { c, plan } = await onboarded();
+    const w = plan.workouts[0];
+    const items = [...w.exercises.map((e: any) => ({ exercise_id: e.exercise_id, sets: e.sets, rep_min: e.rep_min, rep_max: e.rep_max, rest_seconds: e.rest_seconds })),
+      { exercise_id: 'wg-hip-airplane', sets: 2, rep_min: 8, rep_max: 10, rest_seconds: 45 }];
+    const r = await c.put(`/plan-workouts/${w.id}/exercises`, { exercises: items });
+    expect(r.status).toBe(200);
+    expect(r.body.exercises.map((e: any) => e.exercise_id)).toContain('wg-hip-airplane');
+  });
 });

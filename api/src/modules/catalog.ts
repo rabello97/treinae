@@ -20,10 +20,11 @@ export function exerciseView(e: Ex, media: Media[] = []) {
   const m = media.filter((x) => x.exerciseId === e.id);
   return {
     id: e.id, name: e.namePt, name_en: e.nameEn, muscle: e.muscle, secondary: e.secondary, equipment: e.equipment,
-    equipment_kind: e.equipmentKind, place: e.place, level: e.level, pattern: e.pattern, timed: e.timed, curated: e.curated, chain: e.chain, step: e.step,
+    equipment_kind: e.equipmentKind, place: e.place, level: e.level, pattern: e.pattern, timed: e.timed, category: e.category, curated: e.curated, chain: e.chain, step: e.step,
     cues: e.cues, mistakes: e.mistakes,
     media: {
       start_url: m.find((x) => x.kind === 'start')?.url ?? null,
+      mid_url: m.find((x) => x.kind === 'mid')?.url ?? null,
       end_url: m.find((x) => x.kind === 'end')?.url ?? null,
       gif_url: m.find((x) => x.kind === 'gif')?.url ?? null,
       video_url: m.find((x) => x.kind === 'video')?.url ?? null,
@@ -64,13 +65,18 @@ export async function catalogRoutes(app: FastifyInstance) {
       tags: ['catálogo'], security: [],
       querystring: z.object({
         q: z.string().max(80).optional(), muscle: z.string().max(40).optional(), place: z.enum(['academia', 'casa', 'calistenia']).optional(),
-        all: z.coerce.boolean().optional(), page: z.coerce.number().int().min(1).default(1), per_page: z.coerce.number().int().min(1).max(100).default(50),
+        all: z.coerce.boolean().optional(),
+        category: z.enum(['forca', 'alongamento', 'mobilidade', 'cardio', 'pliometria', 'olimpico', 'strongman']).optional(),
+        with_media: z.coerce.boolean().optional(),
+        page: z.coerce.number().int().min(1).default(1), per_page: z.coerce.number().int().min(1).max(100).default(50),
       }),
     },
   }, async (req, reply) => {
-    const { q, muscle, place, all, page, per_page } = req.query;
+    const { q, muscle, place, all, category, with_media, page, per_page } = req.query;
     const where: SQL[] = [];
     if (!all) where.push(eq(exercises.curated, true));
+    if (category) where.push(eq(exercises.category, category));
+    if (with_media) where.push(sql`exists (select 1 from exercise_media m where m.exercise_id = ${exercises.id})`);
     if (muscle) where.push(eq(exercises.muscle, muscle));
     if (place === 'casa') where.push(sql`${exercises.place} <> 'academia'`);
     if (place === 'calistenia') where.push(eq(exercises.equipmentKind, 'peso_corporal'));
@@ -85,7 +91,7 @@ export async function catalogRoutes(app: FastifyInstance) {
     return cached(req, reply, {
       page, items: rows.map((e) => {
         const v = exerciseView(e, media);
-        return { id: v.id, name: v.name, muscle: v.muscle, equipment: v.equipment, place: v.place, level: v.level, thumb_url: v.media.start_url };
+        return { id: v.id, name: v.name, muscle: v.muscle, equipment: v.equipment, place: v.place, level: v.level, category: v.category, curated: v.curated, thumb_url: v.media.start_url };
       }),
     });
   });

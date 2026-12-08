@@ -10,3 +10,4 @@ target/
 build/
 .idea/
 .vscode/
+scripts/catalog/.cache/

@@ -279,14 +279,20 @@ const PHOTOS = (() => {
 export const hasPhoto = (id) => !!PHOTOS[id]?.[0];
 
 export function ExArt({ id, fig, size = 56, tag, radius, style, live }) {
-  const photos = id && PHOTOS[id];
-  const f = fig || exById(id)?.fig || 'dumbbell';
+  const ex = id ? exById(id) : null;
+  // foto local empacotada (curados) > imagem remota do catálogo ampliado > ilustração
+  const photos = (id && PHOTOS[id]) || ex?.img;
+  const svg = !!ex?.img && ex.source === 'wg';
+  const f = fig || ex?.fig || 'dumbbell';
   const dims = { width: size === 'fill' ? '100%' : size, height: size === 'fill' ? '100%' : size, borderRadius: radius, ...style };
-  if (photos?.[0]) {
+  const [broken, setBroken] = useState(false);
+  if (photos?.[0] && !broken) {
+    // 3 quadros (ilustração): início ↔ fim; 2 fotos: início ↔ fim
+    const last = photos[photos.length - 1];
     return (
-      <div className={`ex-art ex-photo ${live ? 'live' : ''}`} style={dims} aria-hidden>
-        <img src={photos[0]} alt="" loading="lazy" decoding="async" draggable={false} />
-        {live && photos[1] && <img className="f1" src={photos[1]} alt="" decoding="async" draggable={false} />}
+      <div className={`ex-art ex-photo ${svg ? 'ex-svg' : ''} ${live ? 'live' : ''}`} style={dims} aria-hidden>
+        <img src={photos[0]} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setBroken(true)} />
+        {live && photos.length > 1 && <img className="f1" src={last} alt="" decoding="async" draggable={false} />}
         {tag && <span className="art-tag">{tag}</span>}
       </div>
     );

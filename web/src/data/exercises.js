@@ -1,5 +1,9 @@
-// Biblioteca de exercícios (mock). `fig` escolhe a ilustração placeholder até os GIFs reais.
+// Biblioteca de exercícios. Os curados (abaixo) têm passo a passo, erros comuns e entram no
+// planejador; o catálogo ampliado (catalog-extra.json, ~1.600 exercícios traduzidos de bases
+// livres) entra na biblioteca e pode ser adicionado ao treino. `fig` é a ilustração reserva.
 // place: 'casa' | 'academia' | 'ambos'
+import CATALOG_EXTRA from './catalog-extra.json';
+
 export const EXERCISES = [
   // Peito
   { id: 'supino-reto', name: 'Supino reto com barra', muscle: 'Peito', sec: ['Tríceps', 'Ombro anterior'], equip: 'Barra + banco reto', place: 'academia', level: 'Intermediário', fig: 'bench',
@@ -120,7 +124,43 @@ export const EXERCISES = [
 // exercícios do catálogo base que também fazem parte das cadeias
 const CHAIN_OF = { 'flexao-inclinada': ['flexao', 0], flexao: ['flexao', 1], 'flexao-diamante': ['flexao', 3], 'mergulho-banco': ['mergulho', 0], afundo: ['pernas', 1], prancha: ['core', 0] };
 for (const e of EXERCISES) if (CHAIN_OF[e.id]) [e.chain, e.step] = CHAIN_OF[e.id];
-EXERCISES.forEach((e) => { if (e.equip.startsWith('Peso corporal') || e.calis) e.bodyweight = true; });
+EXERCISES.forEach((e) => { if (e.equip.startsWith('Peso corporal') || e.calis) e.bodyweight = true; e.type = 'forca'; e.curated = true; });
+
+// ---------- Catálogo ampliado ----------
+const FX_MEDIA = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
+const WG_MEDIA = 'https://cdn.jsdelivr.net/npm/@bryllim/workout-guide@1.0.0/assets/';
+export const SOURCE_CREDIT = {
+  fx: { label: 'free-exercise-db', license: 'domínio público', url: 'https://github.com/yuhonas/free-exercise-db' },
+  wg: { label: 'Workout Guide (Bryl Lim, a partir de Everkinetic)', license: 'CC BY-SA 4.0', url: 'https://github.com/bryllim/workout-guide' },
+  hx: { label: 'exercises-dataset (Hasan Eyildirim)', license: 'dados MIT', url: 'https://github.com/hasaneyldrm/exercises-dataset' },
+};
+// ilustração reserva pelo nome/músculo, para quem não tem foto
+const FIG_BY_NAME = [
+  [/supino|crucifixo|voador|crossover/i, 'bench'], [/flex[aã]o|prancha|escalador/i, 'pushup'], [/remada/i, 'row'],
+  [/rosca/i, 'curl'], [/agachamento|leg press|hack/i, 'squat'], [/terra|stiff|bom dia|good/i, 'hinge'],
+  [/afundo|passada|subida|step/i, 'lunge'], [/desenvolvimento|press/i, 'press'], [/eleva[cç][aã]o lateral|eleva[cç][aã]o frontal/i, 'raise'],
+  [/abdominal|canivete|crunch/i, 'crunch'], [/ponte|p[eé]lvica|quadril/i, 'hip'], [/polia|puxada|pulldown/i, 'cable'], [/mergulho/i, 'dip'],
+];
+const FIG_BY_MUSCLE = { Peito: 'bench', Costas: 'row', Pernas: 'squat', Glúteos: 'hip', Posterior: 'hinge', Ombros: 'press', Bíceps: 'curl', Tríceps: 'cable', Core: 'crunch', Lombar: 'plank' };
+const figFor = (name, muscle) => FIG_BY_NAME.find(([re]) => re.test(name))?.[1] || FIG_BY_MUSCLE[muscle] || 'dumbbell';
+const imgOf = (x) => {
+  if (!x.i) return null;
+  if (x.id.startsWith('fx-')) return x.i.map((p) => FX_MEDIA + p);
+  if (x.id.startsWith('wg-')) { const slug = x.id.slice(3); return [1, 2, 3].map((n) => `${WG_MEDIA}${slug}/frame-${n}.svg`); }
+  return null;
+};
+export const EXTRA = CATALOG_EXTRA.map((x) => ({
+  id: x.id, name: x.n, en: x.en, muscle: x.m, sec: x.s, equip: x.eq, place: x.pl, level: x.lv, type: x.t,
+  timed: !!x.tm, home: x.h || [], img: imgOf(x), source: x.id.slice(0, 2), fig: figFor(x.n, x.m),
+  cues: [], mistakes: [], chain: null, step: null, extra: true, bodyweight: x.k === 'peso_corporal',
+}));
+const BY_ID = new Map([...EXERCISES, ...EXTRA].map((e) => [e.id, e]));
+// todos os exercícios: curados primeiro, depois os com imagem, depois o resto
+export const ALL_EXERCISES = [...EXERCISES, ...EXTRA];
+export const TYPES = [
+  { value: 'forca', label: 'Força' }, { value: 'alongamento', label: 'Alongamento' }, { value: 'mobilidade', label: 'Mobilidade' },
+  { value: 'cardio', label: 'Cardio' }, { value: 'pliometria', label: 'Pliometria' }, { value: 'olimpico', label: 'Olímpico' }, { value: 'strongman', label: 'Strongman' },
+];
 
 export const chainOf = (id) => {
   const ex = EXERCISES.find((e) => e.id === id);
@@ -128,8 +168,8 @@ export const chainOf = (id) => {
   return EXERCISES.filter((e) => e.chain === ex.chain).sort((a, b) => a.step - b.step);
 };
 
-export const exById = (id) => EXERCISES.find((e) => e.id === id);
-export const MUSCLES = ['Peito', 'Costas', 'Pernas', 'Glúteos', 'Posterior', 'Ombros', 'Bíceps', 'Tríceps', 'Core', 'Lombar'];
+export const exById = (id) => BY_ID.get(id);
+export const MUSCLES = ['Peito', 'Costas', 'Pernas', 'Glúteos', 'Posterior', 'Ombros', 'Bíceps', 'Tríceps', 'Core', 'Lombar', 'Panturrilha', 'Antebraço', 'Pescoço', 'Corpo todo'];
 
 export const placeLabel = (p) => ({ casa: 'Em casa', calistenia: 'Calistenia', ambos: 'Casa e academia' }[p] || 'Academia');
 
