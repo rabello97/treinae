@@ -320,7 +320,11 @@ def main():
             'source': src, 'sourceId': source_id,
         })
 
-    out.sort(key=lambda x: (0 if x['img'] else 1, x['muscle'], norm(x['name'])))
+    # só entra no app exercício com imagem real (foto ou ilustração); os que só têm dados ficam de fora
+    sem_imagem = [x for x in out if not x['img']]
+    out = [x for x in out if x['img']]
+    print(f'{len(sem_imagem)} exercícios sem imagem descartados')
+    out.sort(key=lambda x: (x['muscle'], norm(x['name'])))
     api_path = os.path.join(ROOT, 'api/src/seed/data/catalog-extra.json')
     web_path = os.path.join(ROOT, 'web/src/data/catalog-extra.json')
     meta = {'sources': SOURCES, 'count': len(out)}

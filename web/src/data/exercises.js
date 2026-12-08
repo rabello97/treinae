@@ -150,6 +150,9 @@ const imgOf = (x) => {
   if (x.id.startsWith('wg-')) { const slug = x.id.slice(3); return [1, 2, 3].map((n) => `${WG_MEDIA}${slug}/frame-${n}.png`); }
   return null;
 };
+// curados sem foto livre: usam a ilustração do Workout Guide do mesmo movimento
+const CURATED_ART = { 'flexao-pike': 'pike-push-up', pistol: 'pistol-squat', 'l-sit': 'l-sit-hold' };
+for (const e of EXERCISES) if (CURATED_ART[e.id]) { e.img = [1, 2, 3].map((n) => `${WG_MEDIA}${CURATED_ART[e.id]}/frame-${n}.png`); e.source = 'wg'; }
 export const EXTRA = CATALOG_EXTRA.map((x) => ({
   id: x.id, name: x.n, en: x.en, muscle: x.m, sec: x.s, equip: x.eq, place: x.pl, level: x.lv, type: x.t, pattern: x.p || 'outro',
   timed: !!x.tm, home: x.h || [], img: imgOf(x), source: x.id.slice(0, 2), fig: figFor(x.n, x.m),
@@ -169,7 +172,9 @@ export const chainOf = (id) => {
   return EXERCISES.filter((e) => e.chain === ex.chain).sort((a, b) => a.step - b.step);
 };
 
-export const exById = (id) => BY_ID.get(id);
+// id que não está mais no catálogo (ex.: exercício removido que ficou num plano antigo): não quebra a tela
+const missing = (id) => ({ id, name: 'Exercício', en: '', muscle: 'Core', sec: [], equip: '—', place: 'ambos', level: 'Intermediário', type: 'forca', pattern: 'outro', fig: 'dumbbell', cues: [], mistakes: [], extra: true });
+export const exById = (id) => BY_ID.get(id) || (id ? missing(id) : undefined);
 export const MUSCLES = ['Peito', 'Costas', 'Pernas', 'Glúteos', 'Posterior', 'Ombros', 'Bíceps', 'Tríceps', 'Core', 'Lombar', 'Panturrilha', 'Antebraço', 'Pescoço', 'Corpo todo'];
 
 export const placeLabel = (p) => ({ casa: 'Em casa', calistenia: 'Calistenia', ambos: 'Casa e academia' }[p] || 'Academia');
