@@ -44,7 +44,7 @@ export async function planView(profileId: string, planId: string) {
     id: plan.id, generated_by: plan.generatedBy, llm_model: plan.llmModel, edited_by_user: plan.editedByUser, coach_note: plan.coachNote, created_at: plan.createdAt,
     workouts: ws.map((w) => ({
       id: w.id, code: w.code, name: w.name, focus: w.focus,
-      est_minutes: estMinutes(w.exercises),
+      est_minutes: estMinutes(w.exercises.map((e) => ({ sets: e.sets, restSeconds: e.restSeconds, workSeconds: byId.get(e.exerciseId)?.timed ? e.repMax : null }))),
       sets_total: w.exercises.reduce((a, e) => a + e.sets, 0),
       exercises: w.exercises.map((e) => {
         const ex = byId.get(e.exerciseId);
@@ -151,9 +151,9 @@ export async function planRoutes(app: FastifyInstance) {
     schema: {
       tags: ['plano'], params: z.object({ id: uuid }),
       body: z.object({ exercises: z.array(z.object({
-        exercise_id: z.string().max(120), sets: z.number().int().min(1).max(10), rep_min: z.number().int().min(1).max(100),
-        rep_max: z.number().int().min(1).max(100), rest_seconds: z.number().int().min(15).max(600), target_kg: z.number().min(0).max(1000).nullable().optional(),
-        superset_next: z.boolean().optional(), role: z.enum(['main', 'warmup', 'cooldown']).optional(),
+        exercise_id: z.string().max(120), sets: z.number().int().min(1).max(10), rep_min: z.number().int().min(1).max(7200),
+        rep_max: z.number().int().min(1).max(7200), rest_seconds: z.number().int().min(15).max(600), target_kg: z.number().min(0).max(1000).nullable().optional(),
+        superset_next: z.boolean().optional(), role: z.enum(['main', 'warmup', 'cooldown', 'cardio']).optional(),
       })).min(1).max(20) }),
     },
   }, async (req) => {

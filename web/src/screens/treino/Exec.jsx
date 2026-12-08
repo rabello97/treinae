@@ -29,7 +29,8 @@ export function platesPerSide(totalKg, bar) {
   for (const p of PLATES) while (side >= p - 1e-9) { out.push(p); side = +(side - p).toFixed(3); }
   return side > 0.01 ? null : out; // null = não fecha com as anilhas comuns
 }
-const ROLE_LABEL = { warmup: 'Aquecimento', cooldown: 'Alongamento final' };
+const ROLE_LABEL = { warmup: 'Aquecimento', cooldown: 'Alongamento final', cardio: 'Aeróbico' };
+const dur = (sec) => (sec >= 120 && sec % 60 === 0 ? `${sec / 60} min` : `${sec} s`);
 
 // Execução do treino. Arraste para baixo pela barra superior para minimizar.
 export default function ExecCover({ entryKey }) {
@@ -135,7 +136,7 @@ function ExecBody({ close, grab, onFinish }) {
   let primary;
   if (allDone) primary = <Btn full icon="check" onClick={onFinish}>Finalizar treino</Btn>;
   else if (nextSet >= 0 && timed && timer) primary = <Btn full kind="secondary" icon={timer.paused ? 'play' : 'timer'} onClick={pauseTimer}>{timer.paused ? 'Continuar' : 'Pausar'} · {mmss(timer.left)}</Btn>;
-  else if (nextSet >= 0 && timed) primary = <Btn full icon="timer" sub={`Série ${nextSet + 1} de ${item.sets.length}`} onClick={() => startTimer(nextSet)}>Iniciar {item.sets[nextSet].reps} s</Btn>;
+  else if (nextSet >= 0 && timed) primary = <Btn full icon="timer" sub={`Série ${nextSet + 1} de ${item.sets.length}`} onClick={() => startTimer(nextSet)}>Iniciar {dur(item.sets[nextSet].reps)}</Btn>;
   else if (nextSet >= 0) primary = <Btn full sub={`${fmtKg(item.sets[nextSet].kg)}${item.sets[nextSet].kg ? ' kg' : ''} × ${item.sets[nextSet].reps}`} onClick={() => completeSet(nextSet)}>Concluir série {nextSet + 1}</Btn>;
   else primary = <Btn full onClick={() => { const ni = w.exercises.findIndex((e) => e.sets.some((x) => !x.done)); if (ni >= 0) act.setCur(ni); }}>Próximo exercício</Btn>;
 

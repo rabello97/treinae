@@ -295,7 +295,7 @@ function EditRow({ item, last, onDragEnd, onRemove, onToggleSuperset }) {
       <ExArt id={ex.id} size={44} radius={10} />
       <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
         <span className="t-h3 clamp2">{ex.name}</span>
-        <span className="t-cap tnum">{item.target}{item.role === 'warmup' ? ' · aquecimento' : item.role === 'cooldown' ? ' · alongamento' : ''}</span>
+        <span className="t-cap tnum">{item.target}{{ warmup: ' · aquecimento', cooldown: ' · alongamento', cardio: ' · aeróbico' }[item.role] || ''}</span>
         {!last && (!item.role || item.role === 'main') && <Tap className="t-cap" onClick={onToggleSuperset} aria-pressed={!!item.supersetNext} style={{ textAlign: 'left', fontWeight: 650, color: item.supersetNext ? 'var(--acc-text)' : 'var(--tx2)' }}>{item.supersetNext ? '✓ Bi-set com o próximo' : '+ Bi-set com o próximo'}</Tap>}
       </span>
       <Tap className="grip" onClick={onRemove} aria-label={`Remover ${ex.name}`} style={{ color: 'var(--danger)', cursor: 'pointer' }}><Icon name="trash" size={18} /></Tap>

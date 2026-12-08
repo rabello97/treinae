@@ -30,6 +30,7 @@ export default function Hoje() {
   const w = s.workout;
   const st = workoutStats(w);
   const totals = mealTotals(s.meals);
+  const macros = s.macroGoal || { p: 150, c: 260, g: 70 };
 
   // semana começando na segunda
   const monday = new Date(now); monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
@@ -150,6 +151,23 @@ export default function Hoje() {
                 <span className="t-cap">Meta {s.kcalGoal.toLocaleString('pt-BR')} kcal</span>
               </Tap>
             </div>
+          </div>
+
+          {/* Macros do dia */}
+          <div className="section">
+            <Tap className="card col gap-m" soft style={{ width: '100%', textAlign: 'left' }} onClick={() => nav.setTab('alimentacao')} aria-label="Macros de hoje. Abrir alimentação">
+              <span className="row between"><span className="t-h3">Macros de hoje</span><Icon name="fwd" size={16} className="dim" /></span>
+              <div className="row gap-m">
+                {[['Proteína', totals.p, macros.p], ['Carboidrato', totals.c, macros.c], ['Gordura', totals.g, macros.g]].map(([l, v, g]) => (
+                  <div key={l} className="macro">
+                    <span className="t-cap">{l}</span>
+                    <span className="num-md tnum" style={{ fontSize: '1.25rem' }}>{v}<span className="t-cap" style={{ fontFamily: 'var(--font-ui)' }}> / {g} g</span></span>
+                    <Bar thin value={g ? v / g : 0} />
+                    <span className="t-cap tnum">{v >= g ? 'Meta batida' : `Faltam ${g - v} g`}</span>
+                  </div>
+                ))}
+              </div>
+            </Tap>
           </div>
         </>
       )}

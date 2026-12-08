@@ -20,7 +20,7 @@ export const planOutputSchema = z.object({
       rep_min: z.number().int().min(1).max(60),
       rep_max: z.number().int().min(1).max(60),
       rest_seconds: z.number().int().min(30).max(240),
-      role: z.enum(['main', 'warmup', 'cooldown']).optional(),
+      role: z.enum(['main', 'warmup', 'cooldown', 'cardio']).optional(),
     })).min(2).max(10),
   })).min(1).max(4),
   coach_note: z.string().max(400).optional(),
@@ -54,6 +54,38 @@ export async function warmCoolPool(p: Profile) {
   return {
     warm: rows.filter((e) => ok(e) && WARMUP_RX.test(e.namePt) && e.requiresHome.length === 0),
     cool: rows.filter((e) => ok(e) && e.category === 'alongamento' && !WARMUP_RX.test(e.namePt) && e.requiresHome.length === 0),
+  };
+}
+
+// ---------------- Aeróbico ----------------
+// Objetivo emagrecimento: aeróbico contínuo no fim de cada treino (antes do alongamento).
+// Condicionamento: um bloco mais curto. Na academia alterna esteira, bike, elíptico e escada;
+// em casa (ou calistenia), caminhada rápida e corrida leve conforme o nível.
+const GYM_CARDIO = ['wg-treadmill-incline-walk', 'fx-bicycling-stationary', 'fx-elliptical-trainer', 'wg-stair-climber', 'fx-jogging-treadmill'];
+const HOME_CARDIO = { iniciante: ['wg-walking'], intermediario: ['wg-walking', 'wg-running'], avancado: ['wg-running', 'wg-walking'] } as Record<string, string[]>;
+export function cardioMinutes(goal: string | null, minutesPerSession: number) {
+  if (goal === 'emagrecimento') return Math.max(10, Math.min(25, Math.round((minutesPerSession * 0.3) / 5) * 5));
+  if (goal === 'condicionamento') return Math.max(10, Math.min(15, Math.round((minutesPerSession * 0.2) / 5) * 5));
+  return 0;
+}
+export function addCardio(out: PlanOutput, p: Pick<Profile, 'goal' | 'place' | 'level' | 'minutesPerSession'>, available: Set<string>): PlanOutput {
+  const mins = cardioMinutes(p.goal, p.minutesPerSession);
+  if (!mins) return out;
+  const list = (p.place === 'academia' ? GYM_CARDIO : HOME_CARDIO[p.level] ?? HOME_CARDIO.iniciante).filter((id) => available.has(id));
+  if (!list.length) return out;
+  return {
+    ...out,
+    workouts: out.workouts.map((w, i) => {
+      // o aeróbico ocupa parte do tempo: tira exercícios de força do fim até caber (mínimo 2)
+      const main = [...w.exercises.filter((e) => (e.role ?? 'main') === 'main')];
+      while (main.length > 2 && estMinutes(main.map((e) => ({ sets: e.sets, restSeconds: e.rest_seconds }))) + mins > p.minutesPerSession * 1.1) main.pop();
+      const keep = new Set(main);
+      const rest = w.exercises.filter((e) => (e.role ?? 'main') !== 'main' || keep.has(e));
+      const cool = rest.findIndex((e) => e.role === 'cooldown');
+      const cardio = { exercise_id: list[i % list.length], sets: 1, rep_min: mins * 60, rep_max: mins * 60, rest_seconds: 30, role: 'cardio' as const };
+      const exercises = cool >= 0 ? [...rest.slice(0, cool), cardio, ...rest.slice(cool)] : [...rest, cardio];
+      return { ...w, exercises };
+    }),
   };
 }
 
@@ -253,7 +285,9 @@ async function lastBestKg(profileId: string, exerciseId: string) {
 export async function savePlan(p: Profile, planOut: PlanOutput, generatedBy: 'template' | 'llm', llmModel: string | null) {
   const ids0 = [...new Set(planOut.workouts.flatMap((w) => w.exercises.map((e) => e.exercise_id)))];
   const rows0 = ids0.length ? await db.select().from(exercises).where(inArray(exercises.id, ids0)) : [];
-  const out = addWarmupCooldown(planOut, await warmCoolPool(p), new Map(rows0.map((e) => [e.id, e.muscle])));
+  const withWarm = addWarmupCooldown(planOut, await warmCoolPool(p), new Map(rows0.map((e) => [e.id, e.muscle])));
+  const cardioIds = new Set((await db.select({ id: exercises.id }).from(exercises).where(inArray(exercises.id, [...GYM_CARDIO, ...Object.values(HOME_CARDIO).flat()]))).map((r) => r.id));
+  const out = addCardio(withWarm, p, cardioIds);
   const exIds = [...new Set(out.workouts.flatMap((w) => w.exercises.map((e) => e.exercise_id)))];
   const exRows = exIds.length ? await db.select().from(exercises).where(inArray(exercises.id, exIds)) : [];
   const byId = new Map(exRows.map((e) => [e.id, e]));

@@ -299,6 +299,28 @@ describe('treino offline, recordes e progressão', () => {
     } finally { setAIProvider(null); }
   });
 
+  it('emagrecimento: aeróbico no fim de cada treino, antes do alongamento, e cabe no tempo', async () => {
+    const { plan } = await onboarded({ anamnesis: { goal: 'emagrecimento', minutes_per_session: 60 } });
+    for (const w of plan.workouts) {
+      const roles = w.exercises.map((e: any) => e.role);
+      const ci = roles.indexOf('cardio');
+      expect(ci).toBeGreaterThan(0);
+      expect(roles[ci + 1]).toBe('cooldown');
+      const c = w.exercises[ci];
+      expect(c.rep_max).toBe(20 * 60);
+      expect(c.target).toBe('20 min');
+      expect(w.est_minutes).toBeLessThanOrEqual(70);
+    }
+    // academia alterna os aparelhos
+    expect(new Set(plan.workouts.map((w: any) => w.exercises.find((e: any) => e.role === 'cardio').exercise_id)).size).toBeGreaterThan(1);
+    // em casa, iniciante: caminhada
+    const { plan: casa } = await onboarded({ anamnesis: { goal: 'emagrecimento', place: 'casa', home_equipment: ['elastico'], experience: 'nunca', minutes_per_session: 45 } });
+    expect(casa.workouts[0].exercises.find((e: any) => e.role === 'cardio').exercise_id).toBe('wg-walking');
+    // hipertrofia: sem aeróbico
+    const { plan: hip } = await onboarded();
+    expect(hip.workouts.every((w: any) => !w.exercises.some((e: any) => e.role === 'cardio'))).toBe(true);
+  });
+
   it('troca de exercício respeita limitação e local', async () => {
     const { c, profileId } = await onboarded({ plan: false, anamnesis: { limitations: ['ombro'] } });
     const subs = (await c.get(`/exercises/supino-reto/substitutes?place=academia&profile_id=${profileId}&current_kg=60`)).body.items;

@@ -240,10 +240,14 @@ export function muscleMap(sets: { muscle: string; secondary: string[] }[]) {
 
 // ---------------- Tempo estimado ----------------
 
-export function estMinutes(items: { sets: number; restSeconds: number }[]) {
-  const s = items.reduce((a, e) => a + e.sets * (40 + e.restSeconds), 0);
+// workSeconds: duração de cada série quando é por tempo (aeróbico, prancha); senão ~40 s
+export function estMinutes(items: { sets: number; restSeconds: number; workSeconds?: number | null }[]) {
+  const s = items.reduce((a, e) => a + e.sets * ((e.workSeconds ?? 40) + (e.sets > 1 ? e.restSeconds : 0)), 0);
   return Math.round(s / 60);
 }
 
+const fmtDur = (sec: number) => (sec >= 120 && sec % 60 === 0 ? `${sec / 60} min` : `${sec} s`);
 export const formatTarget = (sets: number, repMin: number, repMax: number, timed = false) =>
-  `${sets} × ${repMin === repMax ? repMin : `${repMin}–${repMax}`}${timed ? ' s' : ''}`;
+  timed && repMin === repMax && repMin >= 120
+    ? (sets === 1 ? fmtDur(repMin) : `${sets} × ${fmtDur(repMin)}`)
+    : `${sets} × ${repMin === repMax ? repMin : `${repMin}–${repMax}`}${timed ? ' s' : ''}`;

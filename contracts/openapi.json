@@ -1602,12 +1602,12 @@
                         "rep_min": {
                           "type": "integer",
                           "minimum": 1,
-                          "maximum": 100
+                          "maximum": 7200
                         },
                         "rep_max": {
                           "type": "integer",
                           "minimum": 1,
-                          "maximum": 100
+                          "maximum": 7200
                         },
                         "rest_seconds": {
                           "type": "integer",
@@ -1628,7 +1628,8 @@
                           "enum": [
                             "main",
                             "warmup",
-                            "cooldown"
+                            "cooldown",
+                            "cardio"
                           ]
                         }
                       },
@@ -1856,7 +1857,7 @@
                   "reps": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 1000
+                    "maximum": 7200
                   },
                   "done_at": {
                     "type": "string",

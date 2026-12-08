@@ -39,7 +39,7 @@ export default function Workout({ id = 'A' }) {
               <Tap key={e.ex + i} className="list-row" onClick={() => nav.push('exercise', { id: e.ex })} style={{ paddingTop: '.75rem', paddingBottom: '.75rem' }}>
                 <ExArt id={ex.id} size={52} radius={12} />
                 <span className="grow col" style={{ gap: 3 }}>
-                  {(e.role === 'warmup' || e.role === 'cooldown') && <span className="t-over acc-t">{e.role === 'warmup' ? 'Aquecimento' : 'Alongamento final'}</span>}
+                  {['warmup', 'cooldown', 'cardio'].includes(e.role) && <span className="t-over acc-t">{{ warmup: 'Aquecimento', cooldown: 'Alongamento final', cardio: 'Aeróbico' }[e.role]}</span>}
                   {(e.supersetNext || w.exercises[i - 1]?.supersetNext) && <span className="t-over acc-t">Bi-set {e.supersetNext ? '· 1º' : '· 2º'}</span>}
                   <span className="t-h3">{ex.name}</span>
                   <span className="t-cap tnum">{e.target} · {ex.muscle}</span>

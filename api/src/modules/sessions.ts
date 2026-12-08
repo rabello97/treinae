@@ -231,7 +231,7 @@ export async function sessionRoutes(app: FastifyInstance) {
   r.put('/sessions/:sid/sets/:setId', {
     schema: {
       tags: ['treino'], params: z.object({ sid: uuid, setId: uuid }),
-      body: z.object({ exercise_id: z.string().max(120), order: z.number().int().min(0).max(50), set_index: z.number().int().min(0).max(30), kg: z.number().min(0).max(1000), reps: z.number().int().min(0).max(1000), done_at: z.string().datetime({ offset: true }) }),
+      body: z.object({ exercise_id: z.string().max(120), order: z.number().int().min(0).max(50), set_index: z.number().int().min(0).max(30), kg: z.number().min(0).max(1000), reps: z.number().int().min(0).max(7200), done_at: z.string().datetime({ offset: true }) }),
     },
   }, async (req) => {
     const { s } = await sessionAccess(req, req.params.sid);

@@ -64,7 +64,8 @@
                       "enum": [
                         "main",
                         "warmup",
-                        "cooldown"
+                        "cooldown",
+                        "cardio"
                       ]
                     }
                   },
