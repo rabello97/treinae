@@ -129,11 +129,17 @@ export async function seedAll() {
 
 // Na subida do servidor: só popula se o catálogo estiver vazio ou desatualizado.
 export async function seedIfEmpty(log: { info: (o: unknown, m?: string) => void }) {
-  const [{ n, total }] = await db.select({ n: sql<number>`count(*) filter (where ${exercises.curated})::int`, total: sql<number>`count(*)::int` }).from(exercises);
-  const extraInFile = (dataFile('catalog-extra.json') as ExtraFile).count;
+  const [{ n, total, patterned }] = await db.select({
+    n: sql<number>`count(*) filter (where ${exercises.curated})::int`, total: sql<number>`count(*)::int`,
+    patterned: sql<number>`count(*) filter (where not ${exercises.curated} and ${exercises.pattern} <> 'outro')::int`,
+  }).from(exercises);
+  const extraFile = dataFile('catalog-extra.json') as ExtraFile;
+  const extraInFile = extraFile.count;
+  // catálogo mudou (ex.: padrões de movimento novos) sem mudar a quantidade
+  const patternedInFile = extraFile.exercises.filter((e) => e.pattern !== 'outro').length;
   const [{ f }] = await db.select({ f: sql<number>`count(*)::int` }).from(foods);
   const foodsInFile = (dataFile('foods.json') as unknown[]).length;
-  if (n < CURATED.length || total < CURATED.length + extraInFile || f < foodsInFile) log.info(await seedAll(), 'seed aplicado');
+  if (n < CURATED.length || total < CURATED.length + extraInFile || patterned < patternedInFile || f < foodsInFile) log.info(await seedAll(), 'seed aplicado');
   else await seedLegal();
 }
 
