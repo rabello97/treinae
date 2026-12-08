@@ -121,6 +121,11 @@ export function NavProvider({ initial, children }) {
     // PWA: o botão/gesto voltar do Android (e o voltar do navegador) mexe no histórico.
     // Mantemos uma entrada "guarda": ao voltar, a navegação interna trata e a guarda é recolocada;
     // se não há mais para onde voltar dentro do app, deixamos o sistema sair.
+    // No iPhone/iPad isso atrapalha: com uma entrada a mais no histórico, o próprio iOS assume o
+    // gesto de arrastar da borda (navegação do sistema, com "foto" da tela anterior, que fica preta
+    // por alguns segundos) por cima do nosso gesto. Lá não existe botão voltar, então sem guarda.
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (ios) return () => removeEventListener('keydown', onKey);
     history.pushState({ treinoGuard: true }, '');
     const onPop = () => {
       if (api.back()) history.pushState({ treinoGuard: true }, '');

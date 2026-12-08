@@ -905,7 +905,12 @@ textarea.input { height: 6rem; padding: .875rem 1rem; resize: none; line-height:
 @media (display-mode: standalone) {
   html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px))); }
   :root { --sat-in: 0px; }
-  .screen > .scroll { margin-top: var(--sat); }
+  /* 3) Esse desfoque pegava a barra de navegação (título e Voltar), que fica no topo da área de
+        rolagem. A rolagem agora começa embaixo da barra: o desfoque cai no conteúdo que passa por
+        baixo e a barra fica nítida, com fundo sólido. */
+  .screen > .scroll { margin-top: calc(var(--sat) + 2.75rem); }
+  .screen > .scroll > .scroll-pad-top { height: .25rem; }
+  .navbar-bg { opacity: 1; background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; -webkit-mask-image: none; mask-image: none; }
 }
 /* rolagem vertical não disputa o gesto de voltar (horizontal) */
 .scroll { touch-action: pan-y; }
