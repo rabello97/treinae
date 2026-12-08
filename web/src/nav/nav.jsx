@@ -125,7 +125,20 @@ export function NavProvider({ initial, children }) {
     // gesto de arrastar da borda (navegação do sistema, com "foto" da tela anterior, que fica preta
     // por alguns segundos) por cima do nosso gesto. Lá não existe botão voltar, então sem guarda.
     const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (ios) return () => removeEventListener('keydown', onKey);
+    if (ios) {
+      // Se ainda houver páginas anteriores no histórico (login com Google/Apple, checkout, abrir pelo
+      // link), o iOS usa o arrastar da borda para voltar a elas: recarrega a página anterior e mostra
+      // tela preta por segundos. Segurar o toque que começa colado na borda esquerda impede o gesto
+      // do sistema; o nosso gesto de voltar continua, porque ele usa eventos de ponteiro.
+      const onTouch = (e) => {
+        const t = e.touches[0];
+        if (!t || e.touches.length !== 1 || t.clientX > 24) return;
+        const el = e.target instanceof Element ? e.target : null;
+        if (el?.closest('.edge-swipe') || !el?.closest('button, a, input, textarea, select, label, [role="button"], .pressable')) e.preventDefault();
+      };
+      document.addEventListener('touchstart', onTouch, { passive: false });
+      return () => { removeEventListener('keydown', onKey); document.removeEventListener('touchstart', onTouch); };
+    }
     history.pushState({ treinoGuard: true }, '');
     const onPop = () => {
       if (api.back()) history.pushState({ treinoGuard: true }, '');

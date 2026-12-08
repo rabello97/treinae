@@ -5,8 +5,12 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 
 // `npm run build`         → dist/ = o PWA (service worker, manifest, ícones). Publique essa pasta em HTTPS.
 // `npm run build:single`  → dist-single/index.html com tudo embutido (só para prévia; sem service worker)
+// identificação do build (aparece em Conta → Sobre) para conferir se a atualização chegou no aparelho
+const BUILD = (process.env.VERCEL_GIT_COMMIT_SHA || '').slice(0, 7) || new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+
 export default defineConfig(({ mode }) => ({
   base: './',
+  define: { __BUILD__: JSON.stringify(BUILD) },
   plugins: [
     react(),
     mode === 'single'

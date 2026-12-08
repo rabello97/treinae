@@ -489,7 +489,7 @@ export function About() {
     <Screen title="Sobre" backLabel="Perfil">
       <div className="col center gap-s" style={{ padding: '1.5rem 1rem' }}>
         <Logo height={52} style={{ color: 'var(--tx)' }} />
-        <span className="t-cap tnum">Versão 2.0.0 (1)</span>
+        <span className="t-cap tnum">Versão 2.0.0 · build {__BUILD__}</span>
       </div>
       <div className="section" style={{ marginTop: 0 }}>
         <div className="list">
