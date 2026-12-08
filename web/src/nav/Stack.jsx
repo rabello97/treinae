@@ -39,12 +39,26 @@ export default function Stack({ id, entries, render, hidden }) {
     prevKeys.current = keys;
   }, [entries]);
 
+  // Saída da tela no "voltar": curva com duração fixa (sem cauda de mola), velocidade do dedo
+  // aproveitada para encurtar o tempo, e a tela é removida assim que sai de vista. Antes a remoção
+  // esperava a mola "assentar", o que no iPhone deixava a tela parada/preta por alguns segundos.
   const popAnimated = (velocity = 0) => {
     const token = {}; popToken.current = token;
     const w = ref.current?.offsetWidth || W;
-    run(w, rm ? { duration: 0.18, ease: 'easeIn' } : { ...SPRING.default, velocity }).then(() => {
-      if (popToken.current === token) { popToken.current = null; nav._removeTop(id); }
-    });
+    const remaining = Math.max(0, w - x.get());
+    const v = Math.max(0, velocity);
+    const duration = rm ? 0.15 : Math.min(0.24, Math.max(0.1, v > 300 ? remaining / v : (remaining / w) * 0.24));
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true; unsub(); clearTimeout(safety);
+      if (popToken.current !== token) return; // agarrou a tela de volta no meio: não remove
+      popToken.current = null;
+      nav._removeTop(id);
+    };
+    const unsub = x.on('change', (val) => { if (val >= w - 0.5) finish(); });
+    const safety = setTimeout(finish, duration * 1000 + 60); // garante a remoção mesmo se o quadro final não vier
+    run(w, rm ? { duration, ease: 'easeIn' } : { type: 'tween', duration, ease: [0.25, 0.8, 0.25, 1] }).then(finish);
   };
 
   useEffect(() => nav.register('stack:' + id, { pop: () => popAnimated(0) }), [id]);
