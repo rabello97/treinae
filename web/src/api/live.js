@@ -80,10 +80,10 @@ export const forgot = (email) => post('/auth/password/forgot', { email }, { auth
 export const resetPassword = (token, new_password) => post('/auth/password/reset', { token, new_password }, { auth: false });
 
 // ---------- treino ----------
-export function startSession(profileId, sessionId, planWorkoutId) {
-  return enqueue('PUT', `/profiles/${profileId}/sessions/${sessionId}`, { plan_workout_id: planWorkoutId || null, started_at: new Date().toISOString() });
+export function startSession(profileId, sessionId, planWorkoutId, startedAt) {
+  return enqueue('PUT', `/profiles/${profileId}/sessions/${sessionId}`, { plan_workout_id: planWorkoutId || null, started_at: startedAt || new Date().toISOString() });
 }
-export function saveSet(sessionId, setId, body) { return enqueue('PUT', `/sessions/${sessionId}/sets/${setId}`, { ...body, done_at: new Date().toISOString() }); }
+export function saveSet(sessionId, setId, body) { return enqueue('PUT', `/sessions/${sessionId}/sets/${setId}`, { done_at: new Date().toISOString(), ...body }); }
 export function removeSet(sessionId, setId) { return enqueue('DELETE', `/sessions/${sessionId}/sets/${setId}`); }
 export function recordSwap(sessionId, order, from, to) { return enqueue('POST', `/sessions/${sessionId}/swaps`, { order, from_exercise_id: from, to_exercise_id: to }); }
 export function finishSession(sessionId, feel) {

@@ -199,7 +199,7 @@ export function StoreProvider({ children }) {
       // --- treino ---
       startWorkout: (planId) => {
         const p = sRef.current;
-        if (p.workout && p.workout.planId === planId) { up(() => ({ workout: { ...p.workout, minimized: false } })); return; }
+        if (p.workout && p.workout.planId === planId) { up(() => ({ workout: { ...p.workout, minimized: false, list: false } })); return; }
         const w = makeWorkout(p.plan, planId);
         up(() => ({ workout: w }));
         if (LIVE) live.startSession(pid(), w.sessionId, w.pwId);
@@ -250,6 +250,44 @@ export function StoreProvider({ children }) {
         if (newId === orig) delete swaps[exIdx]; else swaps[exIdx] = orig;
         up(() => ({ workout: { ...w, exercises, swaps } }));
         if (LIVE) live.recordSwap(w.sessionId, exIdx, old.ex, newId);
+      },
+      // Modo lista: marca o exercício inteiro (todas as séries com a carga/reps do plano) sem abrir a execução.
+      // Começa a sessão em segundo plano no primeiro check. idx = null marca todos.
+      checkExercises: (planId, idx, value = true) => {
+        let w = sRef.current.workout;
+        const now = Date.now();
+        const pick = (e, i) => idx == null || i === idx;
+        const fresh = !w || w.planId !== planId;
+        if (fresh) w = { ...makeWorkout(sRef.current.plan, planId), list: true };
+        // Quem marca pela lista normalmente já fez o exercício: o tempo de cada série é estimado pelo
+        // tempo previsto do treino, para duração e gasto calórico não saírem zerados.
+        const planned = (sRef.current.plan.find((x) => x.id === planId)?.minutes || 45) * 60000;
+        const total = w.exercises.reduce((a, e) => a + e.sets.length, 0) || 1;
+        const marking = value ? w.exercises.reduce((a, e, i) => a + (pick(e, i) ? e.sets.filter((x) => !x.done).length : 0), 0) : 0;
+        const span = (planned * marking) / total;
+        if (fresh) {
+          w.startedAt = now - span;
+          if (LIVE) live.startSession(pid(), w.sessionId, w.pwId, new Date(w.startedAt).toISOString());
+        }
+        const lastDone = Math.max(w.startedAt, ...w.exercises.flatMap((e) => e.sets.map((x) => x.doneAt || 0)));
+        const from = Math.max(lastDone, now - span);
+        let k = 0;
+        const saves = [];
+        const exercises = w.exercises.map((e, i) => {
+          if (!pick(e, i)) return e;
+          return { ...e, sets: e.sets.map((x, j) => {
+            if (!!x.done === value) return x;
+            const doneAt = value ? Math.round(from + ((now - from) * ++k) / Math.max(1, marking)) : undefined;
+            saves.push([e, i, j, x, value, doneAt]);
+            return { ...x, done: value, doneAt };
+          }) };
+        });
+        up(() => ({ workout: { ...w, exercises } }));
+        if (!LIVE) return;
+        for (const [e, i, j, x, v, at] of saves) {
+          if (v) live.saveSet(w.sessionId, x.setId, { exercise_id: e.ex, order: i, set_index: j, kg: x.kg || 0, reps: x.reps || 0, done_at: new Date(at).toISOString() });
+          else live.removeSet(w.sessionId, x.setId);
+        }
       },
       endWorkout: () => up(() => ({ workout: null })),
 

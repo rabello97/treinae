@@ -89,12 +89,12 @@ export default function Hoje() {
                 <div className="col gap-s mt-m">
                   <div className="row between t-cap"><span>Em andamento</span><span className="tnum">{st.done}/{st.total} séries</span></div>
                   <Bar value={st.total ? st.done / st.total : 0} />
-                  <Btn full className="mt-s" icon="play" onClick={() => { act.minimize(false); nav.openCover('exec'); }}>Continuar treino</Btn>
+                  <Btn full className="mt-s" icon="play" onClick={() => { if (w.list) nav.push('workout', { id: today.id }); else { act.minimize(false); nav.openCover('exec'); } }}>Continuar treino</Btn>
                 </div>
               ) : (
                 <div className="row gap-s mt-m">
-                  <Btn kind="secondary" className="grow" onClick={() => nav.push('workout', { id: today.id })}>Ver treino</Btn>
-                  <Btn className="grow" icon="play" onClick={start}>Começar</Btn>
+                  <Btn kind="secondary" className="grow" icon="play" onClick={start}>Modo guiado</Btn>
+                  <Btn className="grow" icon="check" onClick={() => nav.push('workout', { id: today.id })}>Abrir ficha</Btn>
                 </div>
               )}
             </div>
