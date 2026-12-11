@@ -43,6 +43,13 @@
       "when": 1796993470095,
       "tag": "0005_cardapio_semana",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797010716585,
+      "tag": "0006_habitos_casa",
+      "breakpoints": true
     }
   ]
 }

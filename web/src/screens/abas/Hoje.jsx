@@ -1,6 +1,6 @@
 import { useNav } from '../../nav/nav';
 import { useStore, workoutStats, mealTotals, QS, LIVE } from '../../store';
-import { useRemote } from '../../api/remote';
+import { useRemote, prime } from '../../api/remote';
 import { Screen, Avatar, Btn, Tap, ExArt, Ring, Bar, OfflineBanner, Sk, Empty, Chip } from '../../ui/kit';
 import Icon from '../../ui/Icon';
 import { exById, placeLabel } from '../../data/exercises';
@@ -31,7 +31,7 @@ function CheckRow({ done, title, sub, onCheck, onOpen, checkLabel }) {
 }
 
 // O dia em uma lista: treino (ou caminhada no descanso), próxima refeição, proteína e pesagem.
-function DayChecklist({ today, restDay, trainedToday, inProgress }) {
+function DayChecklist({ today, restDay, trainedToday, inProgress, streak = 0 }) {
   const nav = useNav();
   const { s, profile } = useStore();
   const { plan } = useMealPlan();
@@ -78,6 +78,7 @@ function DayChecklist({ today, restDay, trainedToday, inProgress }) {
   return (
     <div className="section" style={{ marginTop: '1rem' }}>
       <div className="section-h"><span className="t-h2">Seu dia</span><span className="t-cap tnum">{done} de {total} feitos</span></div>
+      {streak > 0 && <p className="t-cap row gap-xs" style={{ margin: '-.25rem .25rem .5rem' }}><Icon name="flame" size={15} className="acc-t" /><b className="tnum" style={{ color: 'var(--tx)' }}>{streak} {streak === 1 ? 'dia' : 'dias'} seguidos</b> treinando ou batendo a proteína</p>}
       <div className="list">{rows.map(({ key, ...r }) => <CheckRow key={key} {...r} />)}</div>
     </div>
   );
@@ -151,7 +152,8 @@ export default function Hoje() {
         </div>
       ) : (
         <>
-          <DayChecklist today={today} restDay={restDay} trainedToday={!!t?.week?.days?.some((d) => d.date === t.date && d.status === 'done')} inProgress={w?.planId === today.id} />
+          <DayChecklist today={today} restDay={restDay} trainedToday={!!t?.week?.days?.some((d) => d.date === t.date && d.status === 'done')} inProgress={w?.planId === today.id} streak={LIVE && t ? t.streak_days : 0} />
+          <HouseholdCard />
 
           {/* Treino do dia (no descanso vira um lembrete do próximo, menor) */}
           {restDay && !(w && w.planId === today.id) ? (
@@ -283,5 +285,66 @@ function WeightTile() {
       <span className="num-md mt-s tnum">{w ? fmtKg(w.value) : '—'}<span className="t-cap" style={{ fontFamily: 'var(--font-ui)' }}> kg</span></span>
       <span className="t-cap">{w ? (w.delta != null ? 'desde o início' : 'peso atual') : 'Registrar peso'}</span>
     </Tap>
+  );
+}
+
+// A casa: meta somada de quilos e o dia de cada um (treinou? proteína?), para um puxar o outro.
+function HouseholdCard() {
+  const { profile, showToast } = useStore();
+  const path = LIVE && profile ? `/profiles/${profile.id}/household` : null;
+  const r = useRemote(path, null);
+  const [edit, setEdit] = useState(false);
+  const h = r.data;
+  if (!h || h.members.length < 2) return null;
+  const save = async (body, msg) => {
+    try { prime(path, await liveApi.put(path, body)); haptics.success(); if (msg) showToast(msg, { icon: 'check' }); }
+    catch { showToast('Sem conexão. Tente de novo.', { icon: 'alert' }); }
+  };
+  const me = h.members.find((m) => m.me);
+  return (
+    <div className="section" style={{ marginTop: '1.25rem' }}>
+      <div className="section-h"><span className="t-h2">Vocês</span><Tap className="t-cap acc-t" style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center' }} onClick={() => setEdit((v) => !v)}>{edit ? 'Pronto' : 'Ajustar'}</Tap></div>
+      <div className="card">
+        {h.goal_kg ? (
+          <>
+            <div className="row between" style={{ alignItems: 'baseline' }}>
+              <span className="num-md tnum">{fmtKg(h.lost_kg)}<span className="t-cap"> de {fmtKg(h.goal_kg)} kg</span></span>
+              <span className="t-cap">meta da casa</span>
+            </div>
+            <Bar value={h.lost_kg / h.goal_kg} />
+          </>
+        ) : <span className="t-sub">Juntos já foram <b className="tnum">{fmtKg(h.lost_kg)} kg</b>. Defina uma meta da casa em “Ajustar”.</span>}
+        <div className="col mt-m" style={{ gap: '.625rem' }}>
+          {h.members.map((m) => (
+            <div key={m.profile_id} className="row gap-s">
+              <Avatar profile={m} size={34} />
+              <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
+                <span className="t-body" style={{ fontWeight: 600 }}>{m.name}{m.me ? ' (você)' : ''}</span>
+                {m.shared ? (
+                  <span className="t-cap row gap-s" style={{ flexWrap: 'wrap' }}>
+                    <span className={m.today.trained ? 'acc-t' : ''}>{m.today.trained ? '✓ treinou' : '· sem treino'}</span>
+                    <span className={m.today.protein_pct >= 90 ? 'acc-t' : ''}>{m.today.protein_pct >= 90 ? '✓' : '·'} proteína {m.today.protein_pct}%</span>
+                    {m.weight.lost > 0 && <span>−{fmtKg(m.weight.lost)} kg</span>}
+                  </span>
+                ) : <span className="t-cap">Não compartilha o progresso</span>}
+              </span>
+              {m.shared && m.streak > 0 && <span className="row gap-xs t-cap tnum"><Icon name="flame" size={15} className="acc-t" />{m.streak}</span>}
+            </div>
+          ))}
+        </div>
+        {edit && (
+          <div className="col gap-s mt-m">
+            <span className="t-over">Meta da casa (kg a perder, somando todos)</span>
+            <div className="chips wrap" style={{ padding: 0, margin: 0 }}>
+              {[5, 10, 15, 20, 25, 30].map((k) => <Chip key={k} on={h.goal_kg === k} onClick={() => save({ goal_kg: k }, `Meta da casa: ${k} kg`)}>{k} kg</Chip>)}
+            </div>
+            {me && <Tap className="row between" style={{ minHeight: 44 }} onClick={() => save({ share: !me.share_household })}>
+              <span className="t-sub">Mostrar meu progresso para a casa</span>
+              <span className={`check ${me.share_household ? 'on' : ''}`}>{me.share_household && <Icon name="check" size={14} stroke={3} />}</span>
+            </Tap>}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

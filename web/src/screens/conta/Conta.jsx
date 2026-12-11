@@ -280,11 +280,12 @@ export function Notifications() {
   const n = s.settings.notif;
   const remote = useRemote(LIVE ? `/profiles/${profile.id}/notification-settings` : null, null).data;
   // modo real: os ajustes ficam no servidor (é ele quem manda o lembrete no horário certo)
-  useEffect(() => { if (remote) act.settings({ notif: { treino: remote.workout_reminder, descanso: remote.rest_end, resumo: remote.weekly_summary, hora: remote.time, dias: remote.weekdays } }); }, [remote]);
+  useEffect(() => { if (remote) act.settings({ notif: { treino: remote.workout_reminder, descanso: remote.rest_end, resumo: remote.weekly_summary, hora: remote.time, dias: remote.weekdays, proteina: remote.protein_reminder, horaProteina: remote.protein_time, peso: remote.weigh_reminder, diaPeso: remote.weigh_weekday, horaPeso: remote.weigh_time, fds: remote.weekend_reminder } }); }, [remote]);
   const set = (patch) => {
     const next = { ...n, ...patch };
     act.settings({ notif: next });
-    if (LIVE) live.put(`/profiles/${profile.id}/notification-settings`, { workout_reminder: next.treino, rest_end: next.descanso, weekly_summary: next.resumo, time: next.hora, weekdays: next.dias, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }).catch(() => {});
+    if (LIVE) live.put(`/profiles/${profile.id}/notification-settings`, { workout_reminder: next.treino, rest_end: next.descanso, weekly_summary: next.resumo, time: next.hora, weekdays: next.dias, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      protein_reminder: next.proteina ?? true, protein_time: next.horaProteina ?? '16:00', weigh_reminder: next.peso ?? true, weigh_weekday: next.diaPeso ?? 1, weigh_time: next.horaPeso ?? '07:30', weekend_reminder: next.fds ?? true }).catch(() => {});
   };
   const [perm, setPerm] = useState(notifPermission());
   useEffect(() => { if (LIVE && perm === 'granted') subscribePush(profile.id); }, [perm, profile.id]);
@@ -315,6 +316,30 @@ export function Notifications() {
           <Row title="Fim do descanso" sub="Com o app em segundo plano" chevron={false} right={<Toggle on={n.descanso} onChange={(v) => set({ descanso: v })} label="Fim do descanso" />} />
           <Row title="Resumo semanal" sub="Domingo à noite" chevron={false} right={<Toggle on={n.resumo} onChange={(v) => set({ resumo: v })} label="Resumo semanal" />} />
         </div>
+      </div>
+      <div className="section">
+        <div className="section-h"><span className="t-h2">Hábitos</span></div>
+        <div className="list">
+          <Row title="Proteína do dia" sub={`Às ${n.horaProteina ?? '16:00'}, só se estiver abaixo da meta`} chevron={false} right={<Toggle on={n.proteina ?? true} onChange={(v) => set({ proteina: v })} label="Lembrete de proteína" />} />
+          <Row title="Pesagem da semana" sub={`${['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'][n.diaPeso ?? 1]}, às ${n.horaPeso ?? '07:30'}`} chevron={false} right={<Toggle on={n.peso ?? true} onChange={(v) => set({ peso: v })} label="Lembrete de pesagem" />} />
+          <Row title="Planejar o fim de semana" sub="Sexta às 18h" chevron={false} right={<Toggle on={n.fds ?? true} onChange={(v) => set({ fds: v })} label="Lembrete do fim de semana" />} />
+        </div>
+        {(n.proteina ?? true) && (
+          <>
+            <div className="section-h mt-l"><span className="t-h2">Horário da proteína</span></div>
+            <div className="chips wrap" style={{ padding: 0, margin: 0 }}>{['14:00', '15:00', '16:00', '17:00', '18:00'].map((h) => <Chip key={h} on={(n.horaProteina ?? '16:00') === h} onClick={() => set({ horaProteina: h })}>{h}</Chip>)}</div>
+          </>
+        )}
+        {(n.peso ?? true) && (
+          <>
+            <div className="section-h mt-l"><span className="t-h2">Dia da pesagem</span></div>
+            <div className="row gap-xs">{['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((d, i) => {
+              const on = (n.diaPeso ?? 1) === i;
+              return <Tap key={i} className={`grow chip ${on ? 'on' : ''}`} style={{ justifyContent: 'center', height: '2.5rem', borderRadius: '.75rem' }} aria-pressed={on} onClick={() => { haptics.tap(); set({ diaPeso: i }); }}>{d}</Tap>;
+            })}</div>
+            <div className="chips wrap mt-s" style={{ padding: 0, margin: 0 }}>{['06:30', '07:00', '07:30', '08:00', '09:00'].map((h) => <Chip key={h} on={(n.horaPeso ?? '07:30') === h} onClick={() => set({ horaPeso: h })}>{h}</Chip>)}</div>
+          </>
+        )}
       </div>
       {n.treino && (
         <motion.div className="section" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>

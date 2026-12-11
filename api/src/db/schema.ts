@@ -16,6 +16,7 @@ export const accounts = pgTable('accounts', {
   passwordHash: text(),
   // incrementar invalida todos os tokens de acesso emitidos (troca de senha, exclusão)
   tokenVersion: integer().notNull().default(0),
+  householdGoalKg: real(), // meta da casa: quilos a perder somando todos
   createdAt: now(),
   deletedAt: ts(),
   purgeAfter: ts(),
@@ -57,6 +58,8 @@ export const profiles = pgTable('profiles', {
   accountId: uuid().notNull().references(() => accounts.id, { onDelete: 'cascade' }), // conta titular (cobrança)
   name: text().notNull(),
   palette: text().notNull().default('lima'),
+  // mostra o próprio progresso (sequência, treino e proteína do dia, quilos perdidos) para os outros perfis da casa
+  shareHousehold: boolean().notNull().default(false),
   birthDate: date(),
   sex: text(), // F | M | nao_informado
   heightCm: integer(),
@@ -355,6 +358,16 @@ export const notificationSettings = pgTable('notification_settings', {
   tz: text().notNull().default('America/Sao_Paulo'),
   lastReminderOn: date(),
   lastWeeklyOn: date(),
+  // hábitos: proteína à tarde (se estiver abaixo), pesagem semanal e planejamento do fim de semana (sexta)
+  proteinReminder: boolean().notNull().default(true),
+  proteinTime: text().notNull().default('16:00'),
+  weighReminder: boolean().notNull().default(true),
+  weighWeekday: integer().notNull().default(1),
+  weighTime: text().notNull().default('07:30'),
+  weekendReminder: boolean().notNull().default(true),
+  lastProteinOn: date(),
+  lastWeighOn: date(),
+  lastWeekendOn: date(),
   updatedAt: now(),
 });
 

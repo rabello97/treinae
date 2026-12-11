@@ -128,6 +128,28 @@ export async function sendReminders(now = new Date()) {
       await db.update(notificationSettings).set({ lastReminderOn: today }).where(eq(notificationSettings.profileId, n.profileId));
       if (!done) sent += await sendPush(await subs(), { title: `${name}, ah vá, treina!`, body: 'Seu treino de hoje está te esperando.', tag: 'reminder', url: './#hoje' });
     }
+    // proteína à tarde: só avisa se estiver abaixo de 70% da meta
+    if (n.proteinReminder && hhmm >= n.proteinTime && hhmm < '22:00' && n.lastProteinOn !== today) {
+      await db.update(notificationSettings).set({ lastProteinOn: today }).where(eq(notificationSettings.profileId, n.profileId));
+      const [g] = await db.select().from(nutritionGoals).where(eq(nutritionGoals.profileId, n.profileId));
+      const [{ p }] = await db.select({ p: sql<number>`coalesce(sum(${nutritionEntries.proteinG}), 0)::float` }).from(nutritionEntries)
+        .where(and(eq(nutritionEntries.profileId, n.profileId), eq(nutritionEntries.date, today), sql`${nutritionEntries.deletedAt} is null`));
+      if (g && p < g.proteinG * 0.7) {
+        const falta = Math.round(g.proteinG - p);
+        sent += await sendPush(await subs(), { title: `Faltam ${falta} g de proteína hoje`, body: 'Um filé de frango (~38 g) ou iogurte + whey (~30 g) resolvem. O cardápio já mostra o que comer.', tag: 'protein', url: './#alimentacao' });
+      }
+    }
+    // pesagem semanal no dia escolhido (pula se já pesou hoje)
+    if (n.weighReminder && wd === n.weighWeekday && hhmm >= n.weighTime && hhmm < '12:00' && n.lastWeighOn !== today) {
+      await db.update(notificationSettings).set({ lastWeighOn: today }).where(eq(notificationSettings.profileId, n.profileId));
+      const [w] = await db.select({ id: bodyMeasurements.id }).from(bodyMeasurements).where(and(eq(bodyMeasurements.profileId, n.profileId), eq(bodyMeasurements.date, today))).limit(1);
+      if (!w) sent += await sendPush(await subs(), { title: 'Dia de pesar', body: 'Em jejum, depois do banheiro. Leva 10 segundos e mostra a tendência da semana.', tag: 'weigh', url: './#progresso' });
+    }
+    // sexta 18h: planejar o fim de semana (onde a dieta mais escapa)
+    if (n.weekendReminder && wd === 5 && hhmm >= '18:00' && hhmm < '22:00' && n.lastWeekendOn !== today) {
+      await db.update(notificationSettings).set({ lastWeekendOn: today }).where(eq(notificationSettings.profileId, n.profileId));
+      sent += await sendPush(await subs(), { title: 'Bora planejar o fim de semana?', body: `${name}, escolha a refeição livre e deixe o resto no cardápio. Sábado e domingo já estão lá.`, tag: 'weekend', url: './#alimentacao' });
+    }
     if (n.weeklySummary && wd === 0 && hhmm >= '20:00' && n.lastWeeklyOn !== today) {
       await db.update(notificationSettings).set({ lastWeeklyOn: today }).where(eq(notificationSettings.profileId, n.profileId));
       const [{ c }] = await db.select({ c: sql<number>`count(*)::int` }).from(sessions).where(and(eq(sessions.profileId, n.profileId), eq(sessions.status, 'done'), sql`${sessions.startedAt} > now() - interval '7 days'`));

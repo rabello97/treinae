@@ -6,7 +6,8 @@ import { db } from '../db/client.js';
 import { coachNotes, exercises, nutritionEntries, nutritionGoals, personalRecords, sessionSets, sessions, painReports } from '../db/schema.js';
 import { authenticate, profileAccess, type ProfileRow } from '../plugins/auth.js';
 import { activePlan, levelInfo, planWithWorkouts, trainedDates, weekStrip } from '../domain/stats.js';
-import { muscleMap, streak, estMinutes } from '../domain/rules.js';
+import { muscleMap, estMinutes } from '../domain/rules.js';
+import { habitInfo } from '../domain/habits.js';
 import { addDays, localDate, weekStart, weekday } from '../lib/time.js';
 import { ai } from '../ai/index.js';
 import { planView } from './plans.js';
@@ -110,7 +111,7 @@ export async function progressRoutes(app: FastifyInstance) {
       in_progress_session: open ? { session_id: open.id, plan_workout_id: open.planWorkoutId, started_at: open.startedAt, sets_done: open.setsDone } : null,
       coach_note: plan ? await dailyNote(p, today, { workoutName: (todayWorkout as any)?.name ?? null, lastIncrease, painRecent }) : null,
       week: { done: week.filter((d) => d.status === 'done').length, target: p.daysPerWeek, days: week },
-      streak_days: streak(trained, p.trainingWeekdays, today),
+      streak_days: (await habitInfo(p)).streak,
       next_workout: next,
       level: await levelInfo(p),
       nutrition: await nutritionTotals(p.id, today),
@@ -129,7 +130,7 @@ export async function progressRoutes(app: FastifyInstance) {
       .groupBy(sessionSets.exerciseId, exercises.namePt).orderBy(desc(sql`count(distinct ${sessions.id})`)).limit(6);
     return {
       workouts_this_month: [...trained].filter((d) => d.startsWith(month)).length,
-      streak_days: streak(trained, p.trainingWeekdays, today),
+      streak_days: (await habitInfo(p)).streak,
       total_workouts: trained.size,
       chart_exercises: top.map((t) => ({ exercise_id: t.ex, name: t.name, sessions: t.n })),
     };

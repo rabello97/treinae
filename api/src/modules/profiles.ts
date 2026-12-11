@@ -102,7 +102,7 @@ export async function profileRoutes(app: FastifyInstance) {
     const ent = await entitlementsOf(accountId);
     const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(profiles).where(and(eq(profiles.accountId, accountId), isNull(profiles.deletedAt)));
     if (n >= ent.maxProfiles) throw paymentRequired('plan_limit', `Seu plano permite até ${ent.maxProfiles} perfis`, { reason: 'familia', max_profiles: ent.maxProfiles });
-    const [p] = await db.insert(profiles).values({ accountId, name: req.body.name, palette: req.body.palette, tz: req.body.tz ?? 'America/Sao_Paulo' }).returning();
+    const [p] = await db.insert(profiles).values({ accountId, name: req.body.name, palette: req.body.palette, tz: req.body.tz ?? 'America/Sao_Paulo', shareHousehold: true }).returning();
     await db.insert(profileMembers).values({ profileId: p.id, accountId, role: 'owner' });
     await db.insert(notificationSettings).values({ profileId: p.id, tz: p.tz, weekdays: p.trainingWeekdays });
     if (req.body.health_consent) await recordHealthConsent(accountId, p.id, p.name, true, req.ip, req.headers['user-agent']);
@@ -226,8 +226,12 @@ export async function profileRoutes(app: FastifyInstance) {
   const notif = z.object({
     workout_reminder: z.boolean(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), weekdays: z.array(z.number().int().min(0).max(6)).max(7),
     rest_end: z.boolean(), weekly_summary: z.boolean(), tz: z.string().max(60),
+    protein_reminder: z.boolean().optional(), protein_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+    weigh_reminder: z.boolean().optional(), weigh_weekday: z.number().int().min(0).max(6).optional(), weigh_time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+    weekend_reminder: z.boolean().optional(),
   });
-  const view = (n: typeof notificationSettings.$inferSelect) => ({ workout_reminder: n.workoutReminder, time: n.time, weekdays: n.weekdays, rest_end: n.restEnd, weekly_summary: n.weeklySummary, tz: n.tz });
+  const view = (n: typeof notificationSettings.$inferSelect) => ({ workout_reminder: n.workoutReminder, time: n.time, weekdays: n.weekdays, rest_end: n.restEnd, weekly_summary: n.weeklySummary, tz: n.tz,
+    protein_reminder: n.proteinReminder, protein_time: n.proteinTime, weigh_reminder: n.weighReminder, weigh_weekday: n.weighWeekday, weigh_time: n.weighTime, weekend_reminder: n.weekendReminder });
 
   r.get('/profiles/:id/notification-settings', { schema: { tags: ['notificações'], params: id } }, async (req) => {
     const a = await profileAccess(req, req.params.id);
@@ -241,7 +245,10 @@ export async function profileRoutes(app: FastifyInstance) {
     const a = await profileAccess(req, req.params.id);
     try { new Intl.DateTimeFormat('en', { timeZone: req.body.tz }); } catch { throw badRequest('invalid_tz'); }
     const b = req.body;
-    const values = { workoutReminder: b.workout_reminder, time: b.time, weekdays: b.weekdays, restEnd: b.rest_end, weeklySummary: b.weekly_summary, tz: b.tz, updatedAt: new Date() };
+    const values = { workoutReminder: b.workout_reminder, time: b.time, weekdays: b.weekdays, restEnd: b.rest_end, weeklySummary: b.weekly_summary, tz: b.tz, updatedAt: new Date(),
+      ...(b.protein_reminder !== undefined ? { proteinReminder: b.protein_reminder } : {}), ...(b.protein_time ? { proteinTime: b.protein_time } : {}),
+      ...(b.weigh_reminder !== undefined ? { weighReminder: b.weigh_reminder } : {}), ...(b.weigh_weekday !== undefined ? { weighWeekday: b.weigh_weekday } : {}), ...(b.weigh_time ? { weighTime: b.weigh_time } : {}),
+      ...(b.weekend_reminder !== undefined ? { weekendReminder: b.weekend_reminder } : {}) };
     const [n] = await db.insert(notificationSettings).values({ profileId: a.profile.id, ...values })
       .onConflictDoUpdate({ target: notificationSettings.profileId, set: values }).returning();
     return view(n);

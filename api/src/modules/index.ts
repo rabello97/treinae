@@ -14,9 +14,10 @@ import { billingRoutes } from './billing.js';
 import { syncRoutes } from './sync.js';
 import { measurementRoutes } from './measurements.js';
 import { mealPlanRoutes } from './mealplan.js';
+import { householdRoutes } from './household.js';
 
 export async function routes(app: FastifyInstance) {
-  for (const r of [authRoutes, meRoutes, profileRoutes, catalogRoutes, planRoutes, sessionRoutes, progressRoutes, nutritionRoutes, coachRoutes, pushRoutes, inviteRoutes, billingRoutes, syncRoutes, measurementRoutes, mealPlanRoutes]) {
+  for (const r of [authRoutes, meRoutes, profileRoutes, catalogRoutes, planRoutes, sessionRoutes, progressRoutes, nutritionRoutes, coachRoutes, pushRoutes, inviteRoutes, billingRoutes, syncRoutes, measurementRoutes, mealPlanRoutes, householdRoutes]) {
     await app.register(r);
   }
 }
