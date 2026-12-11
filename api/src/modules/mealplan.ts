@@ -1,13 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { foods, mealPlanItems, mealPlans, nutritionEntries, nutritionGoals, nutritionPreferences } from '../db/schema.js';
+import { foods, mealPlanItems, mealPlans, nutritionEntries, nutritionGoals, nutritionPreferences, profiles } from '../db/schema.js';
 import { authenticate, profileAccess } from '../plugins/auth.js';
 import { healthConsentGranted } from '../domain/stats.js';
 import { DIET_FOODS, ROLE_LABEL, dietName } from '../seed/data/diet.js';
-import { alternatives, DIARY_MEAL, dietFood, generateMealPlan, itemFor, MEAL_LABEL, type Nutrients, type PlanItem, type Prefs } from '../domain/mealplan.js';
+import { alternatives, buyLabel, buyName, buyNote, DIARY_MEAL, dietFood, generateWeek, itemFor, MEAL_LABEL, shoppingSkip, weekFromPicks, WEEKDAYS, type Nutrients, type PlanItem, type Prefs } from '../domain/mealplan.js';
 import { refreshAutoGoal } from './profiles.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { localDate } from '../lib/time.js';
@@ -41,9 +41,21 @@ const measure = (foodId: string, role: string, grams: number) => {
   return q === 1 ? `1 ${f.unit.label} (${Math.round(grams)} g)` : `${fmtQty(q)} × ${f.unit.label} (${Math.round(grams)} g)`;
 };
 
-async function planView(planId: string) {
+const weekday = (dateStr: string) => (new Date(`${dateStr}T12:00:00Z`).getUTCDay() + 6) % 7; // seg = 0
+const todayIdx = (tz: string) => weekday(localDate(new Date(), tz));
+const clampDay = (plan: { days: number }, day: number) => (plan.days > 1 ? Math.min(plan.days - 1, Math.max(0, day)) : 0);
+
+// perfis que comem do mesmo cardápio (cardápio da casa)
+async function groupPlans(plan: { id: string; groupId: string | null }) {
+  if (!plan.groupId) return [];
+  return db.select({ plan: mealPlans, name: profiles.name, profileId: profiles.id }).from(mealPlans).innerJoin(profiles, eq(profiles.id, mealPlans.profileId))
+    .where(and(eq(mealPlans.groupId, plan.groupId), eq(mealPlans.status, 'active'), ne(mealPlans.id, plan.id)));
+}
+
+async function planView(planId: string, dayReq = 0) {
   const [plan] = await db.select().from(mealPlans).where(eq(mealPlans.id, planId));
-  const items = await db.select().from(mealPlanItems).where(eq(mealPlanItems.mealPlanId, planId)).orderBy(asc(mealPlanItems.mealPosition), asc(mealPlanItems.position));
+  const day = clampDay(plan, dayReq);
+  const items = await db.select().from(mealPlanItems).where(and(eq(mealPlanItems.mealPlanId, planId), eq(mealPlanItems.day, day))).orderBy(asc(mealPlanItems.mealPosition), asc(mealPlanItems.position));
   const { map } = await nutrientMap([...new Set(items.map((i) => i.foodId))]);
   const meals: { key: string; label: string; diary_meal: string; kcal: number; protein_g: number; items: unknown[] }[] = [];
   const totals = { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 };
@@ -57,8 +69,10 @@ async function planView(planId: string) {
     totals.kcal += v.kcal; totals.protein_g += v.protein_g; totals.carbs_g += v.carbs_g; totals.fat_g += v.fat_g;
   }
   meals.forEach((m) => { m.protein_g = Math.round(m.protein_g); });
+  const shared = await groupPlans(plan);
   return {
-    id: plan.id, created_at: plan.createdAt,
+    id: plan.id, created_at: plan.createdAt, days: plan.days, day, day_label: plan.days > 1 ? WEEKDAYS[day] : null,
+    shared_with: shared.map((x) => ({ profile_id: x.profileId, name: x.name })),
     goal: { kcal: plan.kcal, protein_g: plan.proteinG, carbs_g: plan.carbsG, fat_g: plan.fatG },
     totals: { kcal: Math.round(totals.kcal), protein_g: Math.round(totals.protein_g), carbs_g: Math.round(totals.carbs_g), fat_g: Math.round(totals.fat_g) },
     meals,
@@ -102,31 +116,89 @@ export async function mealPlanRoutes(app: FastifyInstance) {
     });
 
     // Gera (ou gera de novo, com outra combinação) o cardápio dentro da meta atual
-    a.post('/profiles/:id/meal-plan/generate', { schema: { tags: ['cardápio'], params: z.object({ id: uuid }), body: z.object({ vary: z.boolean().default(false) }).default({ vary: false }) } }, async (req, reply) => {
+    const goalOf = async (profileId: string) => {
+      let [goal] = await db.select().from(nutritionGoals).where(eq(nutritionGoals.profileId, profileId));
+      if (!goal) { await refreshAutoGoal(profileId); [goal] = await db.select().from(nutritionGoals).where(eq(nutritionGoals.profileId, profileId)); }
+      return goal;
+    };
+    const genBody = z.object({ vary: z.boolean().default(false), with: z.array(uuid).max(5).optional() }).default({ vary: false });
+    a.post('/profiles/:id/meal-plan/generate', { schema: { tags: ['cardápio'], params: z.object({ id: uuid }), querystring: z.object({ day: z.coerce.number().int().min(0).max(6).optional() }), body: genBody } }, async (req, reply) => {
       const { profile } = await profileAccess(req, req.params.id);
-      const [pref] = await db.select().from(nutritionPreferences).where(eq(nutritionPreferences.profileId, profile.id));
-      if (!pref) throw badRequest('preferences_required', 'Responda a entrevista alimentar antes');
-      let [goal] = await db.select().from(nutritionGoals).where(eq(nutritionGoals.profileId, profile.id));
-      if (!goal) { await refreshAutoGoal(profile.id); [goal] = await db.select().from(nutritionGoals).where(eq(nutritionGoals.profileId, profile.id)); }
       const prev = await currentPlan(profile.id);
+      let [pref] = await db.select().from(nutritionPreferences).where(eq(nutritionPreferences.profileId, profile.id));
+      // quem come do cardápio da casa e não fez a entrevista usa as preferências de quem fez
+      if (!pref && prev) {
+        const ids = (await groupPlans(prev)).map((x) => x.profileId);
+        if (ids.length) [pref] = await db.select().from(nutritionPreferences).where(inArray(nutritionPreferences.profileId, ids)).limit(1);
+      }
+      if (!pref) throw badRequest('preferences_required', 'Responda a entrevista alimentar antes');
+      const goal = await goalOf(profile.id);
       const seed = req.body.vary && prev ? prev.seed + 1 : 0;
       const { map } = await nutrientMap();
-      const out = generateMealPlan({ kcal: goal.kcal, proteinG: goal.proteinG, carbsG: goal.carbsG, fatG: goal.fatG }, pref.data as Prefs, map, seed);
+      const prefs = pref.data as Prefs;
+      const week = generateWeek({ kcal: goal.kcal, proteinG: goal.proteinG, carbsG: goal.carbsG, fatG: goal.fatG }, prefs, map, seed);
+      // cardápio da casa: sem "with", mantém quem já dividia o cardápio com este perfil
+      const memberIds = req.body.with ?? (prev ? (await groupPlans(prev)).map((x) => x.profileId) : []);
+      const members: { q: { id: string }; g: typeof goal; week: typeof week }[] = [];
+      for (const id of [...new Set(memberIds)].filter((x) => x !== profile.id)) {
+        const { profile: q } = await profileAccess(req, id);
+        const g = await goalOf(q.id);
+        members.push({ q, g, week: weekFromPicks({ kcal: g.kcal, proteinG: g.proteinG, carbsG: g.carbsG, fatG: g.fatG }, prefs, map, week) });
+      }
       const plan = await db.transaction(async (tx) => {
-        await tx.update(mealPlans).set({ status: 'archived' }).where(and(eq(mealPlans.profileId, profile.id), eq(mealPlans.status, 'active')));
-        const [p] = await tx.insert(mealPlans).values({ profileId: profile.id, kcal: goal.kcal, proteinG: goal.proteinG, carbsG: goal.carbsG, fatG: goal.fatG, seed }).returning();
-        const rows = out.meals.flatMap((m, mi) => m.items.map((it, i) => ({ mealPlanId: p.id, meal: m.key, mealPosition: mi, position: i, role: it.role, foodId: it.food_id, grams: it.grams })));
-        if (rows.length) await tx.insert(mealPlanItems).values(rows);
+        const save = async (profileId: string, g: typeof goal, wk: typeof week, groupId: string | null) => {
+          await tx.update(mealPlans).set({ status: 'archived' }).where(and(eq(mealPlans.profileId, profileId), eq(mealPlans.status, 'active')));
+          const [p] = await tx.insert(mealPlans).values({ profileId, kcal: g.kcal, proteinG: g.proteinG, carbsG: g.carbsG, fatG: g.fatG, seed, days: 7, groupId }).returning();
+          const rows = wk.flatMap((d) => d.meals.flatMap((m, mi) => m.items.map((it, i) => ({ mealPlanId: p.id, day: d.day, meal: m.key, mealPosition: mi, position: i, role: it.role, foodId: it.food_id, grams: it.grams }))));
+          if (rows.length) await tx.insert(mealPlanItems).values(rows);
+          return p;
+        };
+        const groupId = members.length ? crypto.randomUUID() : null;
+        const p = await save(profile.id, goal, week, groupId);
+        for (const m of members) await save(m.q.id, m.g, m.week, groupId);
         return p;
       });
-      return reply.status(201).send(await planView(plan.id));
+      return reply.status(201).send(await planView(plan.id, req.query.day ?? todayIdx(profile.tz)));
     });
 
-    a.get('/profiles/:id/meal-plan', { schema: { tags: ['cardápio'], params: z.object({ id: uuid }) } }, async (req) => {
+    a.get('/profiles/:id/meal-plan', { schema: { tags: ['cardápio'], params: z.object({ id: uuid }), querystring: z.object({ day: z.coerce.number().int().min(0).max(6).optional() }) } }, async (req) => {
       const { profile } = await profileAccess(req, req.params.id);
       const p = await currentPlan(profile.id);
       if (!p) throw notFound('no_meal_plan', 'Ainda não há cardápio');
-      return planView(p.id);
+      return planView(p.id, req.query.day ?? todayIdx(profile.tz));
+    });
+
+    // Lista de compras: soma a semana (ou os dias pedidos) de todos que comem do mesmo cardápio
+    a.get('/profiles/:id/meal-plan/shopping', {
+      schema: { tags: ['cardápio'], params: z.object({ id: uuid }), querystring: z.object({ from: z.coerce.number().int().min(0).max(6).default(0), to: z.coerce.number().int().min(0).max(6).default(6) }) },
+    }, async (req) => {
+      const { profile } = await profileAccess(req, req.params.id);
+      const p = await currentPlan(profile.id);
+      if (!p) throw notFound('no_meal_plan', 'Ainda não há cardápio');
+      const others = await groupPlans(p);
+      const planIds = [p.id, ...others.map((x) => x.plan.id)];
+      const from = Math.min(req.query.from, req.query.to), to = Math.max(req.query.from, req.query.to);
+      const rows = await db.select().from(mealPlanItems).where(inArray(mealPlanItems.mealPlanId, planIds));
+      const inRange = rows.filter((r) => (p.days > 1 ? r.day >= from && r.day <= to : true));
+      const mult = p.days > 1 ? 1 : to - from + 1; // cardápio antigo de 1 dia: repete
+      const tot = new Map<string, number>();
+      for (const r of inRange) if (!shoppingSkip(r.foodId)) tot.set(r.foodId, (tot.get(r.foodId) ?? 0) + r.grams * mult);
+      const { map } = await nutrientMap([...tot.keys()]);
+      const groups = new Map<string, { food_id: string; name: string; buy: string; note: string | null; grams: number }[]>();
+      for (const [id, g] of tot) {
+        const f = dietFood(id, '')!;
+        const group = f?.group ?? 'Outros';
+        if (!groups.has(group)) groups.set(group, []);
+        groups.get(group)!.push({ food_id: id, name: buyName(dietName(id, map.get(id)?.name ?? id)), buy: buyLabel(id, g), note: buyNote(id), grams: Math.round(g) });
+      }
+      const ORDER = ['Carnes, peixes e ovos', 'Ovos e queijos', 'Leite e iogurte', 'Arroz, massas e raízes', 'Feijão e grãos', 'Pães e cereais', 'Legumes e verduras', 'Frutas', 'Azeite'];
+      return {
+        from, to, from_label: WEEKDAYS[from], to_label: WEEKDAYS[to],
+        people: [profile.name, ...others.map((x) => x.name)],
+        extras: ['Salada verde (alface, rúcula…)', 'Café'].filter((_, i) => inRange.some((r) => r.foodId === (i ? 'cafe' : 'salada')) || (i === 1 && inRange.some((r) => r.foodId === 'cafe-preto'))),
+        groups: [...groups].sort((a, b) => { const k = (g: string) => (ORDER.includes(g) ? ORDER.indexOf(g) : 99); return k(a[0]) - k(b[0]); })
+          .map(([group, items]) => ({ group, items: items.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')) })),
+      };
     });
 
     const itemAccess = async (req: any, profileId: string, itemId: string) => {
@@ -151,17 +223,27 @@ export async function mealPlanRoutes(app: FastifyInstance) {
       const alt = alternatives(cur, { ...prefs, budget: 'livre' }, map).find((x) => x.food_id === req.body.food_id);
       if (!alt) throw badRequest('invalid_swap', 'Esse alimento não substitui este item');
       await db.update(mealPlanItems).set({ foodId: alt.food_id, grams: alt.grams }).where(eq(mealPlanItems.id, it.id));
-      return planView(plan.id);
+      // cardápio da casa: a troca vale para todos (cada um com a sua porção)
+      for (const o of await groupPlans(plan)) {
+        const [oi] = await db.select().from(mealPlanItems).where(and(eq(mealPlanItems.mealPlanId, o.plan.id), eq(mealPlanItems.day, it.day), eq(mealPlanItems.meal, it.meal), eq(mealPlanItems.position, it.position)));
+        if (!oi || oi.foodId !== it.foodId) continue;
+        const oc = itemFor(oi.meal, oi.role as PlanItem['role'], dietFood(oi.foodId, oi.role)!, oi.grams, map.get(oi.foodId)!);
+        const oalt = alternatives(oc, { ...prefs, budget: 'livre' }, map).find((x) => x.food_id === alt.food_id);
+        if (oalt) await db.update(mealPlanItems).set({ foodId: oalt.food_id, grams: oalt.grams }).where(eq(mealPlanItems.id, oi.id));
+      }
+      return planView(plan.id, it.day);
     });
 
     // "Comi isso": joga a refeição no diário do dia (ids do aparelho → idempotente)
     a.post('/profiles/:id/meal-plan/meals/:meal/log', {
-      schema: { tags: ['cardápio'], params: z.object({ id: uuid, meal: z.string().max(20) }), body: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), entry_ids: z.array(uuid).max(12) }) },
+      schema: { tags: ['cardápio'], params: z.object({ id: uuid, meal: z.string().max(20) }), body: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), day: z.number().int().min(0).max(6).optional(), entry_ids: z.array(uuid).max(12) }) },
     }, async (req, reply) => {
       const { profile } = await profileAccess(req, req.params.id);
       const p = await currentPlan(profile.id);
       if (!p) throw notFound('no_meal_plan');
-      const items = await db.select().from(mealPlanItems).where(and(eq(mealPlanItems.mealPlanId, p.id), eq(mealPlanItems.meal, req.params.meal))).orderBy(asc(mealPlanItems.position));
+      const date0 = req.body.date ?? localDate(new Date(), profile.tz);
+      const day = clampDay(p, req.body.day ?? weekday(date0));
+      const items = await db.select().from(mealPlanItems).where(and(eq(mealPlanItems.mealPlanId, p.id), eq(mealPlanItems.day, day), eq(mealPlanItems.meal, req.params.meal))).orderBy(asc(mealPlanItems.position));
       if (!items.length) throw notFound('meal_not_found');
       if (req.body.entry_ids.length < items.length) throw badRequest('entry_ids_required', `Envie ${items.length} ids`);
       const { map } = await nutrientMap(items.map((i) => i.foodId));

@@ -72,7 +72,10 @@ export function itemFor(meal: string, role: DietRole, f: DietFood, grams: number
 
 const sum = (items: PlanItem[], key: 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g') => items.reduce((a, i) => a + i[key], 0);
 
-export function generateMealPlan(goal: Goal, prefs: Prefs, nutrients: Map<string, Nutrients>, seed = 0) {
+// picks: alimentos já escolhidos por refeição (cardápio da casa: o outro perfil come a mesma comida,
+// só as porções mudam para a meta dele).
+export type Picks = Record<string, { role: DietRole; food_id: string }[]>;
+export function generateMealPlan(goal: Goal, prefs: Prefs, nutrients: Map<string, Nutrients>, seed = 0, forced?: Picks) {
   const split = SPLITS[Math.min(6, Math.max(3, prefs.meals_per_day))];
   const used: Record<string, number> = {}; // quantas vezes cada papel já apareceu (variedade entre refeições)
   const meals: { key: string; label: string; target_kcal: number; items: PlanItem[] }[] = [];
@@ -81,7 +84,10 @@ export function generateMealPlan(goal: Goal, prefs: Prefs, nutrients: Map<string
     const targetK = goal.kcal * share, targetP = goal.proteinG * share;
     const picks: { role: DietRole; f: DietFood }[] = [];
     const taken = new Set<string>();
-    for (const role of STRUCTURE[key]) {
+    if (forced) {
+      for (const x of forced[key] ?? []) { const f = dietFood(x.food_id, x.role); if (f && nutrients.has(f.id)) picks.push({ role: x.role, f }); }
+    }
+    for (const role of forced ? [] : STRUCTURE[key]) {
       let pool = candidates(role, prefs).filter((f) => nutrients.has(f.id) && !taken.has(f.id));
       // sem lactose e sem bebida vegetal no orçamento: o lanche usa proteína
       if (!pool.length && role === 'laticinio') pool = candidates('proteina_cafe', prefs).filter((f) => nutrients.has(f.id) && !taken.has(f.id));
@@ -168,3 +174,56 @@ export function alternatives(item: PlanItem, prefs: Prefs, nutrients: Map<string
 }
 
 export const dietFood = (id: string, role: string) => DIET_FOODS.find((f) => f.id === id && f.role === role) ?? DIET_FOODS.find((f) => f.id === id);
+
+// ---------------- Semana ----------------
+// 0 = segunda … 6 = domingo
+export const WEEKDAYS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
+const MAIN = new Set(['almoco', 'jantar']);
+// Marmita (preparo no domingo): almoço e jantar se repetem em blocos (seg–qua, qui–sáb) e domingo é diferente.
+// Quem cozinha todo dia: cada dia muda. Café e lanches variam todo dia nos dois casos.
+const mainSeed = (routine: Prefs['routine'], d: number) => (routine === 'marmita' ? (d <= 2 ? 0 : d <= 5 ? 1 : 2) : d);
+
+export function generateWeek(goal: Goal, prefs: Prefs, nutrients: Map<string, Nutrients>, seed = 0) {
+  const base = seed * 7;
+  return Array.from({ length: 7 }, (_, d) => {
+    const daily = generateMealPlan(goal, prefs, nutrients, base + d);
+    const main = generateMealPlan(goal, prefs, nutrients, base + mainSeed(prefs.routine, d));
+    return { day: d, meals: daily.meals.map((m) => (MAIN.has(m.key) ? main.meals.find((x) => x.key === m.key) ?? m : m)) };
+  });
+}
+
+// mesma comida da semana de outra pessoa, com as porções recalculadas para esta meta
+export function weekFromPicks(goal: Goal, prefs: Prefs, nutrients: Map<string, Nutrients>, week: { day: number; meals: { key: string; items: { role: DietRole; food_id: string }[] }[] }[]) {
+  return week.map((d) => {
+    const picks: Picks = Object.fromEntries(d.meals.map((m) => [m.key, m.items.map((i) => ({ role: i.role, food_id: i.food_id }))]));
+    const out = generateMealPlan(goal, prefs, nutrients, 0, picks);
+    return { day: d.day, meals: out.meals };
+  });
+}
+
+// ---------------- Lista de compras ----------------
+// Cardápio fala em comida pronta (arroz cozido); a compra é do cru. Fator = g cru por g pronto.
+const RAW: Record<string, number> = { arroz: 0.4, 'taco-1': 0.4, macarrao: 0.43, feijao: 0.45, 'taco-567': 0.45, 'taco-577': 0.45 };
+// o que se compra por unidade
+const COUNT: Record<string, [string, string]> = {
+  pao: ['pão', 'pães'], ovo: ['ovo', 'ovos'], 'taco-490': ['ovo', 'ovos'], banana: ['banana', 'bananas'],
+  'taco-222': ['maçã', 'maçãs'], 'taco-214': ['laranja', 'laranjas'], 'taco-228': ['manga', 'mangas'], 'taco-157': ['tomate', 'tomates'],
+  iogurte: ['pote', 'potes'], 'taco-277': ['lata', 'latas'], 'taco-319': ['lata', 'latas'],
+  'batata-doce': ['batata', 'batatas'], 'taco-91': ['batata', 'batatas'],
+};
+const ML = new Set(['leite', 'leite-desnatado', 'bebida-vegetal', 'taco-260']);
+const SKIP = new Set(['cafe', 'cafe-preto', 'salada']); // vira item genérico
+const UNIT_G: Record<string, number> = { ovo: 50, 'taco-490': 50, pao: 50, banana: 70, 'taco-222': 130, 'taco-214': 140, 'taco-228': 140, 'taco-157': 80, iogurte: 170, 'taco-277': 120, 'taco-319': 84, 'batata-doce': 150, 'taco-91': 140 };
+
+const br = (n: number, d = 1) => n.toLocaleString('pt-BR', { maximumFractionDigits: d });
+export function buyLabel(foodId: string, grams: number) {
+  if (COUNT[foodId]) { const n = Math.ceil(grams / UNIT_G[foodId] - 0.15); return `${n} ${n === 1 ? COUNT[foodId][0] : COUNT[foodId][1]}`; }
+  if (ML.has(foodId)) return grams >= 1000 ? `${br(Math.ceil(grams / 500) / 2)} L` : `${Math.ceil(grams / 100) * 100} ml`;
+  const g = grams * (RAW[foodId] ?? 1);
+  if (g >= 1000) return `${br(Math.ceil(g / 100) / 10)} kg`;
+  return `${Math.max(50, Math.ceil(g / 50) * 50)} g`;
+}
+export const buyNote = (foodId: string) => (RAW[foodId] ? 'peso cru' : null);
+export const shoppingSkip = (foodId: string) => SKIP.has(foodId);
+// nome de compra: "Arroz branco", não "Arroz branco cozido"
+export const buyName = (name: string) => name.replace(/\s+(cozid[oa]s?|grelhad[oa]s?)\b/gi, '').replace(/\s{2,}/g, ' ').trim();

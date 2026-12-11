@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { getApp, onboarded, randomUUID } from './helpers.js';
+import { getApp, onboarded, randomUUID, ANAMNESIS } from './helpers.js';
 import { sqlClient } from '../src/db/client.js';
 
 beforeAll(async () => { await getApp(); });
@@ -75,5 +75,50 @@ describe('cardápio', () => {
     const almoco = plan.meals.find((m: any) => m.key === 'almoco');
     expect(almoco.items.find((i: any) => i.role === 'proteina').food_id).toBe('taco-584'); // tofu é caro, mas foi marcado
     expect(almoco.items[0].name).toBe('Arroz integral'); // nome de prato, não de tabela
+  });
+
+  it('semana, cardápio da casa com porções por pessoa e lista de compras', async () => {
+    const { c, profileId } = await onboarded({ plan: false, anamnesis: { goal: 'emagrecimento' } });
+    await c.put(`/profiles/${profileId}/nutrition/preferences`, { ...PREFS, routine: 'marmita' });
+    const b = await c.post('/profiles', { name: 'Bruna', palette: 'orquidea', health_consent: true });
+    await c.put(`/profiles/${b.body.id}/anamnesis`, { ...ANAMNESIS, goal: 'emagrecimento', sex: 'F', height_cm: 162, weight_kg: 68 });
+    const mine = (await c.post(`/profiles/${profileId}/meal-plan/generate?day=0`, { with: [b.body.id] })).body;
+    expect(mine.days).toBe(7);
+    expect(mine.shared_with.map((x: any) => x.name)).toEqual(['Bruna']);
+    // marmita: almoço de segunda = de quarta; dias da semana trazem café diferente em algum momento
+    const day = async (pid: string, d: number) => (await c.get(`/profiles/${pid}/meal-plan?day=${d}`)).body;
+    const [seg, qua, qui] = [mine, await day(profileId, 2), await day(profileId, 3)];
+    const foods = (p: any, k: string) => p.meals.find((m: any) => m.key === k).items.map((i: any) => i.food_id).join();
+    expect(foods(seg, 'almoco')).toBe(foods(qua, 'almoco'));
+    expect(qui.day_label).toBe('Quinta');
+    // Bruna: mesma comida, porções menores, dentro da meta dela
+    const hers = await day(b.body.id, 0);
+    expect(foods(hers, 'almoco')).toBe(foods(seg, 'almoco'));
+    expect(hers.goal.kcal).toBeLessThan(mine.goal.kcal);
+    expect(Math.abs(hers.totals.kcal - hers.goal.kcal) / hers.goal.kcal).toBeLessThan(0.12);
+    // troca vale para os dois
+    const frango = seg.meals.find((m: any) => m.key === 'almoco').items.find((i: any) => i.role === 'proteina');
+    const alt = (await c.get(`/profiles/${profileId}/meal-plan/items/${frango.id}/alternatives`)).body.items[0];
+    await c.put(`/profiles/${profileId}/meal-plan/items/${frango.id}`, { food_id: alt.food_id });
+    const hers2 = await day(b.body.id, 0);
+    expect(hers2.meals.find((m: any) => m.key === 'almoco').items.some((i: any) => i.food_id === alt.food_id)).toBe(true);
+    // Bruna (sem entrevista) gera outra semana para a casa com as preferências do Rodrigo
+    const again = await c.post(`/profiles/${b.body.id}/meal-plan/generate`, { vary: true });
+    expect(again.status).toBe(201);
+    expect(again.body.shared_with.map((x: any) => x.name)).toEqual(['Rodrigo']);
+    // lista de compras soma os dois na semana
+    const shop = (await c.get(`/profiles/${profileId}/meal-plan/shopping`)).body;
+    expect(shop.people).toEqual(['Rodrigo', 'Bruna']);
+    const all = shop.groups.flatMap((g: any) => g.items);
+    expect(all.length).toBeGreaterThan(5);
+    expect(all.every((i: any) => /\d/.test(i.buy))).toBe(true);
+    // registrar refeição usa o dia de hoje
+    const today = new Date().toISOString().slice(0, 10);
+    const tday = await day(profileId, (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7);
+    const cafe = tday.meals.find((m: any) => m.key === 'cafe');
+    expect((await c.post(`/profiles/${profileId}/meal-plan/meals/cafe/log`, { date: today, entry_ids: cafe.items.map(() => randomUUID()) })).status).toBe(201);
+    // sem acesso ao perfil → não entra no cardápio
+    const outro = await onboarded({ plan: false });
+    expect((await c.post(`/profiles/${profileId}/meal-plan/generate`, { with: [outro.profileId] })).status).toBe(404);
   });
 });

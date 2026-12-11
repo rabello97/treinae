@@ -475,12 +475,15 @@ export const mealPlans = pgTable('meal_plans', {
   status: text().notNull().default('active'), // active | archived
   kcal: integer().notNull(), proteinG: integer().notNull(), carbsG: integer().notNull(), fatG: integer().notNull(),
   seed: integer().notNull().default(0),
+  days: integer().notNull().default(1), // 1 = cardápio de um dia (antigo) · 7 = semana (seg..dom)
+  groupId: uuid(), // cardápio da casa: mesmo id para os perfis que comem a mesma comida
   createdAt: now(),
-}, (t) => [index('meal_plans_profile_idx').on(t.profileId, t.status)]);
+}, (t) => [index('meal_plans_profile_idx').on(t.profileId, t.status), index('meal_plans_group_idx').on(t.groupId)]);
 
 export const mealPlanItems = pgTable('meal_plan_items', {
   id: uuid().primaryKey().defaultRandom(),
   mealPlanId: uuid().notNull().references(() => mealPlans.id, { onDelete: 'cascade' }),
+  day: integer().notNull().default(0), // 0 = segunda … 6 = domingo
   meal: text().notNull(),
   mealPosition: integer().notNull(),
   position: integer().notNull(),

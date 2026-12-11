@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNav, useScreen } from '../../nav/nav';
 import { useStore, LIVE } from '../../store';
@@ -15,12 +15,16 @@ const fmt = (n) => Math.round(n).toLocaleString('pt-BR');
 const MEAL_SLOT = { cafe: 'Café da manhã', almoco: 'Almoço', lanche: 'Lanche', jantar: 'Jantar' };
 
 // Cardápio atual: servidor no modo real, exemplo no demo.
-export function useMealPlan() {
+// day: 0 = segunda … 6 = domingo; sem day = hoje
+export function useMealPlan(day) {
   const { s, profile } = useStore();
-  const path = LIVE && profile ? `/profiles/${profile.id}/meal-plan` : null;
+  const base = LIVE && profile ? `/profiles/${profile.id}/meal-plan` : null;
+  const path = base && (day != null ? `${base}?day=${day}` : base);
   const r = useRemote(path, null);
-  return { plan: LIVE ? (r.error?.code === 'no_meal_plan' ? null : r.data) : s.mealPlan, loading: LIVE && r.loading, path, reload: r.reload };
+  return { plan: LIVE ? (r.error?.code === 'no_meal_plan' ? null : r.data) : s.mealPlan, loading: LIVE && r.loading, path, base, reload: r.reload };
 }
+export const WEEK_SHORT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+export const todayIdx = () => (new Date().getDay() + 6) % 7;
 
 // ---------------- Card na aba Alimentação ----------------
 export function DietCard() {
@@ -157,18 +161,34 @@ const nb = (m) => m.replace(/ (g|ml)\)$/, '\u00a0$1)');
 // ---------------- Cardápio ----------------
 export function MealPlan() {
   const nav = useNav();
-  const { act, profile, showToast } = useStore();
-  const { plan, loading, path } = useMealPlan();
+  const { s, act, profile, showToast } = useStore();
+  const [day, setDay] = useState(todayIdx);
+  const { plan, loading, base } = useMealPlan(day);
   const [busy, setBusy] = useState(false);
   const [logged, setLogged] = useState({});
+  const week = (plan?.days || 1) > 1;
+  const isToday = !week || day === todayIdx();
+  const shared = plan?.shared_with || [];
+  const others = (s.profiles || []).filter((p) => p.id !== profile?.id);
 
-  const vary = async () => {
-    haptics.tap();
+  const regenerate = async (body, msg) => {
     if (!LIVE) { showToast('No modo demonstração o cardápio é fixo.', { icon: 'info' }); return; }
     setBusy(true);
-    try { prime(path, await live.post(`/profiles/${profile.id}/meal-plan/generate`, { vary: true })); haptics.success(); }
-    catch { showToast('Sem conexão. Tente de novo.', { icon: 'alert' }); }
+    try {
+      await live.post(`/profiles/${profile.id}/meal-plan/generate?day=${day}`, body);
+      prime(base, undefined); // recarrega todos os dias e a lista de compras
+      haptics.success(); if (msg) showToast(msg, { icon: 'check' });
+    } catch (e) { showToast(e?.code === 'not_found' || e?.status === 404 ? 'Não tenho acesso ao perfil dessa pessoa.' : 'Sem conexão. Tente de novo.', { icon: 'alert' }); }
     setBusy(false);
+  };
+  const toggleMember = async (p) => {
+    const ids = shared.map((x) => x.profile_id);
+    const on = ids.includes(p.id);
+    const next = on ? ids.filter((x) => x !== p.id) : [...ids, p.id];
+    const ok = await nav.confirm(on
+      ? { title: `Separar o cardápio de ${p.name}?`, message: `Gera uma semana nova só para ${profile.name}. O cardápio de ${p.name} continua como está.`, confirm: 'Separar' }
+      : { title: `Cozinhar junto com ${p.name}?`, message: `Gera a semana com a mesma comida para os dois, cada um com a porção da própria meta. O cardápio atual de ${p.name} é substituído.`, confirm: 'Gerar semana' });
+    if (ok) regenerate({ with: next }, on ? 'Cardápio separado' : `Cardápio da semana para ${[profile.name, p.name].join(' e ')}`);
   };
   const logMeal = async (m) => {
     haptics.success();
@@ -176,23 +196,40 @@ export function MealPlan() {
     if (LIVE) {
       const ids = m.items.map(() => live.uuid());
       try {
-        await live.post(`/profiles/${profile.id}/meal-plan/meals/${m.key}/log`, { date: live.today(), entry_ids: ids });
+        await live.post(`/profiles/${profile.id}/meal-plan/meals/${m.key}/log`, { date: live.today(), day: week ? day : undefined, entry_ids: ids });
         await act.loadProfile(profile.id);
       } catch { showToast('Sem conexão. Tente de novo.', { icon: 'alert' }); return; }
     } else {
       m.items.forEach((it) => act.addFood(slot, `mp-${it.food_id}-${it.grams}`, 1, undefined, { id: `mp-${it.food_id}-${it.grams}`, name: it.name, portion: it.measure, kcal: it.kcal, p: it.protein_g, c: it.carbs_g, g: it.fat_g }));
     }
-    setLogged((x) => ({ ...x, [m.key]: true }));
-    showToast(`${m.label} registrado no diário`, { icon: 'check' });
+    setLogged((x) => ({ ...x, [`${day}:${m.key}`]: true }));
+    showToast(`${m.label} registrado no diário de hoje`, { icon: 'check' });
   };
 
   if (loading && !plan) return <Screen large title="Cardápio"><div className="section col gap-m"><Sk h={110} r={20} /><Sk h={220} r={20} /></div></Screen>;
   if (!plan) return <Screen large title="Cardápio"><div className="section"><div className="card"><Empty icon="food" title="Ainda sem cardápio" text="Responda a entrevista e ele sai na hora, dentro da sua meta." action={<Btn size="sm" onClick={() => nav.replace('diet-interview')}>Começar</Btn>} /></div></div></Screen>;
   const g = plan.goal, t = plan.totals;
   return (
-    <Screen large title="Cardápio" backLabel="Alimentação">
-      <div className="section" style={{ marginTop: '.5rem' }}>
+    <Screen large title={week ? 'Cardápio da semana' : 'Cardápio'} backLabel="Alimentação"
+      right={<Tap className="nav-btn" onClick={() => nav.push('shopping')}>Compras</Tap>}>
+      {week ? (
+        <div className="chips" style={{ marginTop: '.25rem' }} role="tablist" aria-label="Dia da semana">
+          {WEEK_SHORT.map((d, k) => (
+            <Chip key={d} on={k === day} onClick={() => setDay(k)}>{k === todayIdx() ? `${d} · hoje` : d}</Chip>
+          ))}
+        </div>
+      ) : LIVE && (
+        <div className="section" style={{ marginTop: '.25rem' }}>
+          <Tap className="card row" soft style={{ width: '100%', textAlign: 'left', boxShadow: 'inset 0 0 0 1.5px var(--acc-line)' }} onClick={() => regenerate({}, 'Cardápio da semana pronto')} disabled={busy}>
+            <span className="ai-badge"><Icon name="calendar" size={18} /></span>
+            <span className="grow col" style={{ gap: 2 }}><span className="t-h3">{busy ? 'Montando…' : 'Montar a semana inteira'}</span><span className="t-cap">Segunda a domingo, com variação e lista de compras.</span></span>
+          </Tap>
+        </div>
+      )}
+
+      <div className="section" style={{ marginTop: '.75rem' }}>
         <div className="card">
+          {shared.length > 0 && <span className="t-over acc-t" style={{ display: 'block', marginBottom: '.375rem' }}>Comida da casa · com {shared.map((x) => x.name).join(', ')} · porção de {profile.name}</span>}
           <div className="row between" style={{ alignItems: 'baseline' }}>
             <span className="num-lg tnum">{fmt(t.kcal)}<small className="t-cap"> kcal</small></span>
             <span className="t-cap tnum">meta {fmt(g.kcal)} kcal</span>
@@ -205,48 +242,119 @@ export function MealPlan() {
         </div>
       </div>
 
-      {plan.meals.map((m, mi) => (
-        <motion.div key={m.key} className="section" style={{ marginTop: '1.25rem' }} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...springOr(SPRING.default), delay: mi * 0.04 }}>
-          <div className="section-h"><span className="t-h2">{m.label}</span><span className="t-cap tnum">{fmt(m.kcal)} kcal · {m.protein_g} g prot.</span></div>
-          <div className="list">
-            {m.items.map((it) => (
-              <Tap key={it.id} className="list-row" onClick={() => nav.openSheet('meal-swap', { itemId: it.id })} aria-label={`${it.name}. Trocar`}>
-                <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
-                  <span className="t-body" style={{ fontWeight: 500 }}>{shortFood(it.name)}</span>
-                  <span className="t-cap">{nb(it.measure)}</span>
-                </span>
-                <span className="t-cap tnum">{fmt(it.kcal)} kcal</span>
-                <Icon name="swap" size={16} className="dim" />
-              </Tap>
-            ))}
-            <Tap className="list-row no-icon" onClick={() => !logged[m.key] && logMeal(m)} disabled={logged[m.key]}>
-              <span className={`row gap-s ${logged[m.key] ? 'ok-t' : 'acc-t'}`} style={{ fontWeight: 600 }}><Icon name={logged[m.key] ? 'check' : 'plus'} size={18} />{logged[m.key] ? 'Registrado no diário' : 'Comi isso'}</span>
-            </Tap>
+      {plan.meals.map((m, mi) => {
+        const done = logged[`${day}:${m.key}`];
+        return (
+          <motion.div key={`${day}:${m.key}`} className="section" style={{ marginTop: '1.25rem' }} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...springOr(SPRING.default), delay: mi * 0.04 }}>
+            <div className="section-h"><span className="t-h2">{m.label}</span><span className="t-cap tnum">{fmt(m.kcal)} kcal · {m.protein_g} g prot.</span></div>
+            <div className="list">
+              {m.items.map((it) => (
+                <Tap key={it.id} className="list-row" onClick={() => nav.openSheet('meal-swap', { itemId: it.id, day: week ? day : undefined })} aria-label={`${it.name}. Trocar`}>
+                  <span className="grow col" style={{ gap: 2, minWidth: 0 }}>
+                    <span className="t-body" style={{ fontWeight: 500 }}>{shortFood(it.name)}</span>
+                    <span className="t-cap">{nb(it.measure)}</span>
+                  </span>
+                  <span className="t-cap tnum">{fmt(it.kcal)} kcal</span>
+                  <Icon name="swap" size={16} className="dim" />
+                </Tap>
+              ))}
+              {isToday && (
+                <Tap className="list-row no-icon" onClick={() => !done && logMeal(m)} disabled={done}>
+                  <span className={`row gap-s ${done ? 'ok-t' : 'acc-t'}`} style={{ fontWeight: 600 }}><Icon name={done ? 'check' : 'plus'} size={18} />{done ? 'Registrado no diário' : 'Comi isso'}</span>
+                </Tap>
+              )}
+            </div>
+          </motion.div>
+        );
+      })}
+
+      {LIVE && others.length > 0 && (
+        <div className="section" style={{ marginTop: '1.5rem' }}>
+          <div className="section-h"><span className="t-h2">Quem come junto</span></div>
+          <p className="t-cap" style={{ margin: '0 .25rem .625rem' }}>Mesma comida para a casa, cada um com a porção da própria meta. A lista de compras soma todo mundo.</p>
+          <div className="chips wrap" style={{ padding: 0, margin: 0 }}>
+            {others.map((p) => { const on = shared.some((x) => x.profile_id === p.id); return <Chip key={p.id} on={on} onClick={() => !busy && toggleMember(p)}>{on ? '✓ ' : '+ '}{p.name}</Chip>; })}
           </div>
-        </motion.div>
-      ))}
+        </div>
+      )}
 
       <div className="section col gap-s">
-        <Btn kind="secondary" full icon="refresh" disabled={busy} onClick={vary}>{busy ? 'Montando…' : 'Outra combinação'}</Btn>
+        <Btn kind="secondary" full icon="refresh" disabled={busy} onClick={() => { haptics.tap(); regenerate({ vary: true, ...(shared.length ? { with: shared.map((x) => x.profile_id) } : {}) }); }}>{busy ? 'Montando…' : week ? 'Outra semana' : 'Outra combinação'}</Btn>
         <Btn kind="ghost" full onClick={() => nav.push('diet-interview')}>Refazer a entrevista</Btn>
-        <p className="t-cap" style={{ margin: '.5rem .25rem 0' }}>Toque num alimento para trocar por outro equivalente. Valores da Tabela TACO. Para uma dieta individual, principalmente com alguma condição de saúde, procure um nutricionista.</p>
+        <p className="t-cap" style={{ margin: '.5rem .25rem 0' }}>Toque num alimento para trocar por outro equivalente{shared.length ? ' (a troca vale para todos da casa)' : ''}. Valores da Tabela TACO. Para uma dieta individual, principalmente com alguma condição de saúde, procure um nutricionista.</p>
       </div>
     </Screen>
   );
 }
 
+// ---------------- Lista de compras ----------------
+const loadChecked = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch { return {}; } };
+export function Shopping() {
+  const { s, profile, showToast } = useStore();
+  const [range, setRange] = useState('semana');
+  const from = range === 'semana' ? 0 : todayIdx();
+  const { plan } = useMealPlan();
+  const r = useRemote(LIVE && profile ? `/profiles/${profile.id}/meal-plan/shopping?from=${from}&to=6` : null, null);
+  const demo = useMemo(() => {
+    if (LIVE || !s.mealPlan) return null;
+    const by = new Map();
+    s.mealPlan.meals.flatMap((m) => m.items).forEach((it) => { const x = by.get(it.name) || { food_id: it.food_id, name: it.name, n: 0, measure: it.measure }; x.n += 7 - from; by.set(it.name, x); });
+    return { people: [profile?.name || 'Você'], groups: [{ group: 'Semana', items: [...by.values()].map((x) => ({ food_id: x.food_id, name: x.name, buy: `${x.n}× ${x.measure.replace(/^[\d¼½¾×\s]+/, '')}` })) }], extras: [] };
+  }, [s.mealPlan, from]);
+  const data = LIVE ? r.data : demo;
+  const key = `treinae.compras.${plan?.id || 'demo'}.${from}`;
+  const [checked, setChecked] = useState(() => loadChecked(key));
+  useEffect(() => { setChecked(loadChecked(key)); }, [key]);
+  const toggle = (id) => { haptics.tap(); setChecked((c) => { const n = { ...c, [id]: !c[id] }; try { localStorage.setItem(key, JSON.stringify(n)); } catch { /* ok */ } return n; }); };
+  const items = data?.groups.flatMap((g) => g.items) || [];
+  const left = items.filter((i) => !checked[i.food_id]).length;
+  const share = async () => {
+    const text = [`Lista de compras (${data.people.join(' e ')})`, ...data.groups.flatMap((g) => [``, g.group.toUpperCase(), ...g.items.map((i) => `${checked[i.food_id] ? '✓' : '•'} ${i.name}: ${i.buy}`)]), ...(data.extras?.length ? ['', ...data.extras.map((x) => `• ${x}`)] : [])].join('\n');
+    try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); showToast('Lista copiada', { icon: 'copy' }); } } catch { /* cancelado */ }
+  };
+  return (
+    <Screen large title="Lista de compras" backLabel="Cardápio" right={data && <Tap className="nav-btn" onClick={share}>Enviar</Tap>}>
+      <div className="pad"><Seg value={range} onChange={setRange} options={[{ value: 'semana', label: 'Semana toda' }, { value: 'resto', label: 'De hoje a domingo' }]} /></div>
+      {!data && (r.error ? <div className="section"><div className="card"><Empty icon="food" title="Sem cardápio da semana" text="Monte o cardápio primeiro; a lista sai dele." /></div></div> : <div className="section col gap-m"><Sk h={80} r={16} /><Sk h={160} r={16} /></div>)}
+      {data && (
+        <>
+          <p className="t-sub pad" style={{ margin: '.75rem 0 0' }}>Para {data.people.join(' e ')}. {left ? `Faltam ${left} de ${items.length} itens.` : 'Tudo no carrinho.'} Arroz e feijão estão em peso cru.</p>
+          {data.groups.map((g) => (
+            <div key={g.group} className="section" style={{ marginTop: '1.25rem' }}>
+              <div className="section-h"><span className="t-h2">{g.group}</span></div>
+              <div className="list">
+                {g.items.map((i) => (
+                  <Tap key={i.food_id} className="list-row" onClick={() => toggle(i.food_id)} role="checkbox" aria-checked={!!checked[i.food_id]}>
+                    <span className={`check sq ${checked[i.food_id] ? 'on' : ''}`}>{checked[i.food_id] && <Icon name="check" size={14} stroke={3} />}</span>
+                    <span className="grow col" style={{ gap: 2, minWidth: 0, opacity: checked[i.food_id] ? 0.45 : 1, textDecoration: checked[i.food_id] ? 'line-through' : 'none' }}>
+                      <span className="t-body" style={{ fontWeight: 500 }}>{i.name}</span>
+                      {i.note && <span className="t-cap">{i.note}</span>}
+                    </span>
+                    <span className="t-h3 tnum" style={{ opacity: checked[i.food_id] ? 0.45 : 1 }}>{i.buy}</span>
+                  </Tap>
+                ))}
+              </div>
+            </div>
+          ))}
+          {data.extras?.length > 0 && <p className="t-cap pad" style={{ marginTop: '1rem' }}>Também: {data.extras.join(', ')}.</p>}
+        </>
+      )}
+    </Screen>
+  );
+}
+
 // ---------------- Trocar alimento ----------------
-export function MealSwapSheet({ entryKey, itemId }) {
+export function MealSwapSheet({ entryKey, itemId, day }) {
   const nav = useNav();
   const { s, act, profile, showToast } = useStore();
-  const { plan, path } = useMealPlan();
+  const { plan, path, base } = useMealPlan(day);
   const item = plan?.meals.flatMap((m) => m.items).find((i) => i.id === itemId);
   const remote = useRemote(LIVE && profile ? `/profiles/${profile.id}/meal-plan/items/${itemId}/alternatives` : null, null).data;
   const list = LIVE ? remote?.items : DEMO_ALTERNATIVES[itemId];
   const pick = async (alt) => {
     haptics.snap();
     if (LIVE) {
-      try { prime(path, await live.put(`/profiles/${profile.id}/meal-plan/items/${itemId}`, { food_id: alt.food_id })); }
+      try { const v = await live.put(`/profiles/${profile.id}/meal-plan/items/${itemId}`, { food_id: alt.food_id }); prime(base, undefined); prime(path, v); }
       catch { showToast('Sem conexão. Tente de novo.', { icon: 'alert' }); return; }
     } else {
       const meals = s.mealPlan.meals.map((m) => ({ ...m, items: m.items.map((i) => (i.id === itemId ? { ...i, ...alt, id: i.id } : i)) }));

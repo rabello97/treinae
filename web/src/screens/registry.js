@@ -4,7 +4,7 @@ import Treinos, { Library, Exercise, EditWorkout, EditPlan } from './abas/Treino
 import Alimentacao, { MealAdd, MealWeek, FoodSheet } from './abas/Alimentacao';
 import Progresso, { History, Session, Records } from './abas/Progresso';
 import { Measurements, MeasureAdd } from './abas/Medidas';
-import { DietInterview, MealPlan, MealSwapSheet } from './abas/Cardapio';
+import { DietInterview, MealPlan, MealSwapSheet, Shopping } from './abas/Cardapio';
 import Workout, { WorkoutReview } from './treino/Workout';
 import ExecCover from './treino/Exec';
 import FinishCover from './treino/Finish';
@@ -25,7 +25,7 @@ export const SCREENS = {
   // treino
   workout: Workout, 'workout-review': WorkoutReview, library: Library, exercise: Exercise, 'edit-workout': EditWorkout, 'edit-plan': EditPlan,
   // alimentação
-  'meal-add': MealAdd, 'meal-week': MealWeek, 'diet-interview': DietInterview, 'meal-plan': MealPlan,
+  'meal-add': MealAdd, 'meal-week': MealWeek, 'diet-interview': DietInterview, 'meal-plan': MealPlan, shopping: Shopping,
   // progresso
   history: History, session: Session, records: Records, measurements: Measurements, 'measure-add': MeasureAdd,
   // conta
