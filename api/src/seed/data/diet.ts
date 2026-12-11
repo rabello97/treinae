@@ -29,9 +29,12 @@ export const DIET_FOODS: DietFood[] = [
   f('whey', 'proteina_cafe', ['scoop de whey', 30], [30, 60], 15, 'vLr', 3, 'Ovos e queijos'),
   f('pasta-amendoim', 'proteina_cafe', ['colher de pasta de amendoim', 15], [15, 30], 15, 'vVr', 2, 'Ovos e queijos'),
   f('taco-584', 'proteina_cafe', ['porção de tofu', 50], [50, 150], 25, 'vV', 3, 'Ovos e queijos'),
+  f('taco-486', 'proteina_cafe', ['clara de ovo cozida', 33], [66, 198], 33, 'v', 1, 'Ovos e queijos'),
+  f('taco-469', 'proteina_cafe', ['colher de ricota', 30], [30, 90], 30, 'vLr', 2, 'Ovos e queijos'),
   // laticínios / bebidas
   f('iogurte', 'laticinio', ['pote de iogurte natural', 170], [170, 170], 170, 'vLr', 2, 'Leite e iogurte'),
   f('leite', 'laticinio', ['copo de leite', 200], [200, 300], 100, 'vLr', 1, 'Leite e iogurte'),
+  f('taco-449', 'laticinio', ['pote de iogurte desnatado', 170], [170, 170], 170, 'vLr', 2, 'Leite e iogurte'),
   f('leite-desnatado', 'laticinio', ['copo de leite desnatado', 200], [200, 300], 100, 'vLr', 1, 'Leite e iogurte'),
   f('bebida-vegetal', 'laticinio', ['copo de bebida de soja', 200], [200, 300], 100, 'vVr', 2, 'Leite e iogurte'),
   f('cafe', 'bebida', ['xícara de café com leite', 200], [200, 200], 200, 'vLr', 1, 'Leite e iogurte'),
@@ -57,6 +60,8 @@ export const DIET_FOODS: DietFood[] = [
   f('taco-319', 'proteina', ['lata de sardinha', 84], [84, 168], 42, 'r', 1, 'Carnes, peixes e ovos'),
   f('taco-490', 'proteina', ['ovo frito', 50], [50, 200], 50, 'v', 1, 'Carnes, peixes e ovos'),
   f('taco-584', 'proteina', ['porção de tofu', 100], [100, 250], 50, 'vV', 3, 'Carnes, peixes e ovos'),
+  f('pts', 'proteina', ['porção de proteína de soja (hidratada)', 100], [100, 250], 50, 'vV', 1, 'Carnes, peixes e ovos'),
+  f('grao-bico', 'leguminosa', ['concha de grão-de-bico', 60], [60, 180], 30, 'vV', 2, 'Feijão e grãos'),
   // legumes e verduras
   f('salada', 'vegetal', ['prato de salada verde', 80], [80, 80], 80, 'vVr', 1, 'Legumes e verduras'),
   f('taco-157', 'vegetal', ['tomate', 80], [80, 80], 80, 'vVr', 1, 'Legumes e verduras'),
@@ -75,8 +80,21 @@ export const DIET_FOODS: DietFood[] = [
   f('taco-239', 'fruta', ['porção de morango', 120], [120, 120], 120, 'vV', 3, 'Frutas'),
   f('taco-256', 'fruta', ['cacho pequeno de uva', 100], [100, 100], 100, 'vVr', 2, 'Frutas'),
   // gordura
-  f('taco-260', 'gordura', ['colher de chá de azeite', 4], [4, 16], 4, 'vVr', 2, 'Azeite'),
+  f('taco-260', 'gordura', ['colher de chá de azeite', 4], [4, 16], 4, 'vVr', 1, 'Azeite'),
 ];
+
+// Porção máxima que alguém come de verdade numa refeição (g). Legumes e frutas podem ir a 2 porções.
+const REAL_MAX: Record<string, number> = {
+  pao: 100, 'taco-52': 100, 'taco-533': 210, 'taco-551': 100, aveia: 60, 'taco-13': 42,
+  arroz: 270, 'taco-1': 270, macarrao: 330, 'batata-doce': 300, 'taco-91': 280, 'taco-129': 250,
+  feijao: 172, 'taco-567': 172, 'taco-577': 180,
+  frango: 200, 'taco-398': 210, carne: 180, 'taco-326': 180, 'taco-304': 200, 'taco-277': 120, 'taco-319': 126,
+  ovo: 150, 'taco-490': 150, queijo: 60, 'taco-463': 60, whey: 45, 'taco-584': 250, 'taco-260': 16,
+};
+for (const f of DIET_FOODS) {
+  if (REAL_MAX[f.id] != null) f.max = Math.max(f.min, Math.min(f.max, REAL_MAX[f.id]));
+  if (f.role === 'vegetal' || f.role === 'fruta') f.max = Math.max(f.max, f.unit.g * 2);
+}
 
 export const ROLE_LABEL: Record<DietRole, string> = {
   carbo_cafe: 'Pão ou cereal', proteina_cafe: 'Proteína', carbo: 'Carboidrato', leguminosa: 'Feijão ou grão', proteina: 'Proteína',
@@ -92,6 +110,20 @@ export const DIET_NAME: Record<string, string> = {
   'taco-398': 'Coxa de frango', 'taco-326': 'Carne moída', 'taco-304': 'Peixe (pescada)', 'taco-277': 'Atum em lata', 'taco-319': 'Sardinha em lata',
   'taco-157': 'Tomate', 'taco-100': 'Brócolis', 'taco-109': 'Cenoura', 'taco-70': 'Abobrinha', 'taco-97': 'Beterraba', 'taco-112': 'Chuchu',
   'taco-222': 'Maçã', 'taco-226': 'Mamão', 'taco-214': 'Laranja', 'taco-228': 'Manga', 'taco-235': 'Melancia', 'taco-239': 'Morango', 'taco-256': 'Uva',
-  'taco-260': 'Azeite de oliva',
+  'taco-260': 'Azeite de oliva', 'taco-486': 'Clara de ovo', 'taco-469': 'Ricota', 'taco-449': 'Iogurte desnatado', pts: 'Proteína de soja (PTS)', 'grao-bico': 'Grão-de-bico',
 };
 export const dietName = (id: string, fallback: string) => DIET_NAME[id] ?? fallback;
+
+// Fibra alimentar (g por 100 g), valores aproximados da Tabela TACO (4ª ed.) para os alimentos do
+// cardápio. Usada para a meta de fibra (≥ 14 g a cada 1.000 kcal) na montagem e na auditoria.
+export const FIBER100: Record<string, number> = {
+  pao: 2.3, 'taco-52': 6.9, 'taco-533': 2.1, 'taco-551': 0, aveia: 9.1, 'taco-13': 3.1,
+  ovo: 0, 'taco-490': 0, queijo: 0, 'taco-463': 0, whey: 0, 'pasta-amendoim': 8, 'taco-584': 0.8,
+  iogurte: 0, leite: 0, 'leite-desnatado': 0, 'bebida-vegetal': 0.4, cafe: 0, 'cafe-preto': 0,
+  arroz: 1.6, 'taco-1': 2.7, macarrao: 1.5, 'batata-doce': 2.2, 'taco-91': 1.3, 'taco-129': 1.6,
+  feijao: 8.5, 'taco-567': 8.4, 'taco-577': 7.9,
+  frango: 0, 'taco-398': 0, carne: 0, 'taco-326': 0, 'taco-304': 0, 'taco-277': 0, 'taco-319': 0,
+  salada: 2.0, 'taco-157': 1.2, 'taco-100': 3.4, 'taco-109': 2.6, 'taco-70': 1.6, 'taco-97': 1.9, 'taco-112': 1.0,
+  banana: 2.0, 'taco-222': 1.3, 'taco-226': 1.0, 'taco-214': 0.8, 'taco-228': 1.6, 'taco-235': 0.1, 'taco-239': 1.7, 'taco-256': 0.9,
+  'taco-260': 0, 'taco-486': 0, 'taco-469': 0, 'taco-449': 0, pts: 5, 'grao-bico': 7.6,
+};

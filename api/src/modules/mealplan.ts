@@ -6,7 +6,7 @@ import { db } from '../db/client.js';
 import { foods, mealPlanItems, mealPlans, nutritionEntries, nutritionGoals, nutritionPreferences, profiles } from '../db/schema.js';
 import { authenticate, profileAccess } from '../plugins/auth.js';
 import { healthConsentGranted } from '../domain/stats.js';
-import { DIET_FOODS, ROLE_LABEL, dietName } from '../seed/data/diet.js';
+import { DIET_FOODS, FIBER100, ROLE_LABEL, dietName } from '../seed/data/diet.js';
 import { alternatives, balanceDay, buyLabel, buyName, buyNote, DIARY_MEAL, dietFood, generateWeek, itemFor, MEAL_LABEL, shoppingSkip, weekFromPicks, WEEKDAYS, type Nutrients, type PlanItem, type Prefs } from '../domain/mealplan.js';
 import { refreshAutoGoal } from './profiles.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
@@ -74,7 +74,10 @@ async function planView(planId: string, dayReq = 0) {
   const { map } = await nutrientMap([...new Set(items.map((i) => i.foodId))]);
   const meals: { key: string; label: string; diary_meal: string; kcal: number; protein_g: number; items: unknown[] }[] = [];
   const totals = { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 };
+  let fiber = 0, fv = 0;
   for (const it of items) {
+    fiber += ((FIBER100[it.foodId] ?? 0) * it.grams) / 100;
+    if (it.role === 'vegetal' || it.role === 'fruta') fv += it.grams;
     let m = meals.find((x) => x.key === it.meal);
     if (!m) { m = { key: it.meal, label: MEAL_LABEL[it.meal] ?? it.meal, diary_meal: DIARY_MEAL[it.meal] ?? 'lanche', kcal: 0, protein_g: 0, items: [] }; meals.push(m); }
     const n = map.get(it.foodId)!;
@@ -93,6 +96,8 @@ async function planView(planId: string, dayReq = 0) {
     shared_with: shared.map((x) => ({ profile_id: x.profileId, name: x.name })),
     goal: { kcal: plan.kcal, protein_g: plan.proteinG, carbs_g: plan.carbsG, fat_g: plan.fatG },
     totals: { kcal: Math.round(totals.kcal), protein_g: Math.round(totals.protein_g), carbs_g: Math.round(totals.carbs_g), fat_g: Math.round(totals.fat_g) },
+    // qualidade do dia: fibra (meta ≥ 14 g a cada 1.000 kcal, mínimo 25 g) e frutas+verduras (≥ 400 g, OMS)
+    quality: { fiber_g: Math.round(fiber), fiber_goal_g: Math.round(Math.max(25, (14 * plan.kcal) / 1000)), fruits_veg_g: Math.round(fv), fruits_veg_goal_g: 400 },
     meals,
   };
 }

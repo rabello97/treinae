@@ -254,6 +254,12 @@ export function MealPlan() {
               <div key={l} className="macro"><span className="t-cap">{l}</span><Bar thin value={v / goal} /><span className="t-cap tnum" style={{ color: 'var(--tx)' }}>{fmt(v)} <span className="dim">/ {fmt(goal)} g</span></span></div>
             ))}
           </div>
+          {plan.quality && (
+            <div className="row gap-m mt-m t-cap" style={{ flexWrap: 'wrap' }}>
+              <span className="row gap-xs"><Icon name={plan.quality.fiber_g >= plan.quality.fiber_goal_g * 0.9 ? 'check' : 'info'} size={14} className={plan.quality.fiber_g >= plan.quality.fiber_goal_g * 0.9 ? 'acc-t' : ''} />Fibra {plan.quality.fiber_g} g <span className="dim">/ {plan.quality.fiber_goal_g} g</span></span>
+              <span className="row gap-xs"><Icon name={plan.quality.fruits_veg_g >= 400 ? 'check' : 'info'} size={14} className={plan.quality.fruits_veg_g >= 400 ? 'acc-t' : ''} />Frutas e verduras {plan.quality.fruits_veg_g} g <span className="dim">/ 400 g</span></span>
+            </div>
+          )}
         </div>
       </div>
 

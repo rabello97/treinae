@@ -214,8 +214,11 @@ export function kcalGoal(p: { sex?: string | null; weightKg?: number | null; hei
   const proteinPerKg = p.goal === 'hipertrofia' || p.goal === 'forca' || p.goal === 'emagrecimento' ? 2.0 : 1.8;
   const protein = Math.round(refWeight * proteinPerKg);
   const fat = Math.round(refWeight * (p.goal === 'emagrecimento' ? 0.8 : 0.9));
-  const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
-  return { kcal, proteinG: protein, carbsG: carbs, fatG: fat };
+  let carbs = Math.round((kcal - protein * 4 - fat * 9) / 4);
+  // metas baixas: carboidrato não fica abaixo de 130 g/dia (mínimo para o cérebro); a proteína cede até 1,6 g/kg
+  let prot = protein;
+  if (carbs < 130) { prot = Math.max(Math.round(refWeight * 1.6), Math.round((kcal - fat * 9 - 130 * 4) / 4)); carbs = Math.round((kcal - prot * 4 - fat * 9) / 4); }
+  return { kcal, proteinG: prot, carbsG: Math.max(0, carbs), fatG: fat };
 }
 
 // ---------------- Mapa muscular ----------------
