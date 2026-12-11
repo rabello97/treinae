@@ -24,6 +24,25 @@ export function useMealPlan(day) {
   return { plan: LIVE ? (r.error?.code === 'no_meal_plan' ? null : r.data) : s.mealPlan, loading: LIVE && r.loading, path, base, reload: r.reload };
 }
 export const WEEK_SHORT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+export const SLOT_OF = (m) => MEAL_SLOT[m.diary_meal] || 'Lanche';
+
+// "Comi isso": joga a refeição do cardápio no diário de hoje
+export function useLogMeal() {
+  const { act, profile, showToast } = useStore();
+  return async (m, day) => {
+    haptics.success();
+    if (LIVE) {
+      try {
+        await live.post(`/profiles/${profile.id}/meal-plan/meals/${m.key}/log`, { date: live.today(), ...(day != null ? { day } : {}), entry_ids: m.items.map(() => live.uuid()) });
+        await act.loadProfile(profile.id);
+      } catch { showToast('Sem conexão. Tente de novo.', { icon: 'alert' }); return false; }
+    } else {
+      m.items.forEach((it) => act.addFood(SLOT_OF(m), `mp-${it.food_id}-${it.grams}`, 1, undefined, { id: `mp-${it.food_id}-${it.grams}`, name: it.name, portion: it.measure, kcal: it.kcal, p: it.protein_g, c: it.carbs_g, g: it.fat_g }));
+    }
+    showToast(`${m.label} registrado no diário`, { icon: 'check' });
+    return true;
+  };
+}
 export const todayIdx = () => (new Date().getDay() + 6) % 7;
 
 // ---------------- Card na aba Alimentação ----------------
@@ -190,21 +209,8 @@ export function MealPlan() {
       : { title: `Cozinhar junto com ${p.name}?`, message: `Gera a semana com a mesma comida para os dois, cada um com a porção da própria meta. O cardápio atual de ${p.name} é substituído.`, confirm: 'Gerar semana' });
     if (ok) regenerate({ with: next }, on ? 'Cardápio separado' : `Cardápio da semana para ${[profile.name, p.name].join(' e ')}`);
   };
-  const logMeal = async (m) => {
-    haptics.success();
-    const slot = MEAL_SLOT[m.diary_meal] || 'Lanche';
-    if (LIVE) {
-      const ids = m.items.map(() => live.uuid());
-      try {
-        await live.post(`/profiles/${profile.id}/meal-plan/meals/${m.key}/log`, { date: live.today(), day: week ? day : undefined, entry_ids: ids });
-        await act.loadProfile(profile.id);
-      } catch { showToast('Sem conexão. Tente de novo.', { icon: 'alert' }); return; }
-    } else {
-      m.items.forEach((it) => act.addFood(slot, `mp-${it.food_id}-${it.grams}`, 1, undefined, { id: `mp-${it.food_id}-${it.grams}`, name: it.name, portion: it.measure, kcal: it.kcal, p: it.protein_g, c: it.carbs_g, g: it.fat_g }));
-    }
-    setLogged((x) => ({ ...x, [`${day}:${m.key}`]: true }));
-    showToast(`${m.label} registrado no diário de hoje`, { icon: 'check' });
-  };
+  const log = useLogMeal();
+  const logMeal = async (m) => { if (await log(m, week ? day : undefined)) setLogged((x) => ({ ...x, [`${day}:${m.key}`]: true })); };
 
   if (loading && !plan) return <Screen large title="Cardápio"><div className="section col gap-m"><Sk h={110} r={20} /><Sk h={220} r={20} /></div></Screen>;
   if (!plan) return <Screen large title="Cardápio"><div className="section"><div className="card"><Empty icon="food" title="Ainda sem cardápio" text="Responda a entrevista e ele sai na hora, dentro da sua meta." action={<Btn size="sm" onClick={() => nav.replace('diet-interview')}>Começar</Btn>} /></div></div></Screen>;

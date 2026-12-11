@@ -518,7 +518,7 @@ textarea.input { height: 6rem; padding: .875rem 1rem; resize: none; line-height:
 /* Hoje */
 .week { display: flex; justify-content: space-between; }
 .wd { display: flex; flex-direction: column; align-items: center; gap: .375rem; width: 2.5rem; }
-.wd .wl { font: 600 .6875rem/1 var(--font-ui); color: var(--tx3); }
+.wd .wl { font: 600 .75rem/1 var(--font-ui); color: var(--tx3); }
 .wd .wn { width: 2.25rem; height: 2.25rem; border-radius: 50%; display: grid; place-items: center; font: 650 .9375rem/1 var(--font-display); font-variant-numeric: tabular-nums; color: var(--tx2); }
 .wd.done .wn { background: var(--acc-soft); color: var(--acc-text); }
 .wd.today .wn { background: var(--acc); color: var(--acc-ink); }

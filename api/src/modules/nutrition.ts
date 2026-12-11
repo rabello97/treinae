@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { dietName } from '../seed/data/diet.js';
 import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { coachNotes, foods, nutritionEntries, nutritionGoals } from '../db/schema.js';
@@ -40,7 +41,7 @@ export async function nutritionRoutes(app: FastifyInstance) {
     for (const { e, name, portionLabel, portionG } of rows) {
       // totais sempre recalculados aqui, a partir das entradas
       totals.kcal += e.kcal; totals.protein_g += e.proteinG; totals.carbs_g += e.carbsG; totals.fat_g += e.fatG;
-      meals[e.meal].push({ entry_id: e.id, food_id: e.foodId, name, portion_label: e.grams / e.qty === portionG ? portionLabel : `${Math.round(e.grams / e.qty)} g`, qty: e.qty, grams: e.grams, kcal: Math.round(e.kcal), protein_g: +e.proteinG.toFixed(1), carbs_g: +e.carbsG.toFixed(1), fat_g: +e.fatG.toFixed(1) });
+      meals[e.meal].push({ entry_id: e.id, food_id: e.foodId, name: dietName(e.foodId, name), portion_label: e.grams / e.qty === portionG ? portionLabel : `${Math.round(e.grams / e.qty)} g`, qty: e.qty, grams: e.grams, kcal: Math.round(e.kcal), protein_g: +e.proteinG.toFixed(1), carbs_g: +e.carbsG.toFixed(1), fat_g: +e.fatG.toFixed(1) });
     }
     return {
       date: req.params.date, goal: await goalOf(profile.id),

@@ -93,15 +93,15 @@ export default function Progresso() {
         </>
       )}
       <div className="section">
-        <div className="section-h"><span className="t-h2">Recomeçar</span></div>
         <div className="list">
-          <Row icon="refresh" iconKind="acc" title="Nova avaliação e novo treino" sub="Refaz a anamnese e o personal monta o plano do zero" onClick={async () => {
-            const ok = await nav.confirm({ title: 'Refazer avaliação e treino?', message: 'Você responde a anamnese de novo e o personal monta um plano novo, já com os exercícios novos. Histórico, recordes e medidas continuam salvos.', confirm: 'Começar' });
-            if (ok) { haptics.tap(); nav.push('anamnese', { step: 0, redo: true }); }
-          }} />
-          <Row icon="sparkle" title="Só gerar um treino novo" sub="Mesma avaliação, plano refeito do zero" onClick={async () => {
-            const ok = await nav.confirm({ title: 'Gerar um treino novo?', message: 'O plano atual é substituído por um novo. Histórico, recordes e medidas continuam salvos.', confirm: 'Gerar' });
-            if (ok) { haptics.tap(); nav.push('generating', { redo: true }); }
+          <Row icon="refresh" title="Recomeçar avaliação ou plano" sub="Histórico, recordes e medidas continuam salvos" onClick={async () => {
+            const v = await nav.confirm({
+              title: 'Recomeçar o quê?',
+              message: 'Nada do que você já registrou é apagado. O plano atual é substituído por um novo.',
+              actions: [{ value: 'tudo', label: 'Nova avaliação e novo treino', bold: true }, { value: 'treino', label: 'Só gerar um treino novo' }],
+            });
+            if (v === 'tudo') { haptics.tap(); nav.push('anamnese', { step: 0, redo: true }); }
+            else if (v === 'treino') { haptics.tap(); nav.push('generating', { redo: true }); }
           }} />
         </div>
       </div>

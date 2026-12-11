@@ -6,7 +6,8 @@ import { useRemote } from '../../api/remote';
 import * as live from '../../api/live';
 import { Screen, Btn, Tap, Ring, Bar, Avatar, Stepper, Empty, Chip } from '../../ui/kit';
 import { Sheet } from '../../ui/Overlay';
-import { DietCard } from './Cardapio';
+import { useMealPlan, useLogMeal, SLOT_OF } from './Cardapio';
+import { fmtPortion } from '../../lib/portion';
 import Icon from '../../ui/Icon';
 import { FOODS, MEAL_SLOTS, WEEK_KCAL } from '../../data/mock';
 import { haptics } from '../../lib/haptics';
@@ -25,6 +26,11 @@ export default function Alimentacao() {
   const goals = s.macroGoal || { p: 150, c: 260, g: 70 };
   const wk = useRemote(LIVE && profile ? `/profiles/${profile.id}/nutrition/weeks/current` : null, null).data;
   const weekAvg = LIVE ? (wk?.avg_kcal ?? 0) : WEEK_KCAL.reduce((a, b) => a + b) / 7;
+  // cardápio de hoje dentro do diário: o que está planejado aparece no lugar de "adicionar alimento"
+  const { plan } = useMealPlan();
+  const logMeal = useLogMeal();
+  const [busy, setBusy] = useState(null);
+  const plannedFor = (slot) => (plan?.meals || []).filter((m) => SLOT_OF(m) === slot);
   return (
     <Screen tabs tabRoot="alimentacao" large title="Alimentação" eyebrow="Hoje" left={null}
       right={<Avatar profile={profile} size={34} onClick={() => nav.openCover('conta')} />}>
@@ -50,11 +56,33 @@ export default function Alimentacao() {
         </div>
       </div>
 
-      <div className="section" style={{ marginTop: '.75rem' }}><DietCard /></div>
+      <div className="section" style={{ marginTop: '.75rem' }}>
+        {plan ? (
+          <div className="list">
+            <Tap className="list-row" onClick={() => nav.push('meal-plan')}>
+              <span className="ri acc"><Icon name="calendar" size={17} /></span>
+              <span className="grow col" style={{ gap: 2 }}><span className="t-body" style={{ fontWeight: 500 }}>Cardápio {plan.days > 1 ? 'da semana' : ''}</span><span className="t-cap">{plan.shared_with?.length ? `Comida da casa com ${plan.shared_with.map((x) => x.name).join(', ')} · trocar alimentos` : 'Ver os outros dias e trocar alimentos'}</span></span>
+              <Icon name="fwd" size={18} className="chev" />
+            </Tap>
+            <Tap className="list-row" onClick={() => nav.push('shopping')}>
+              <span className="ri acc"><Icon name="doc" size={17} /></span>
+              <span className="grow col" style={{ gap: 2 }}><span className="t-body" style={{ fontWeight: 500 }}>Lista de compras</span><span className="t-cap">Soma a semana {plan.shared_with?.length ? 'de todos da casa' : ''}</span></span>
+              <Icon name="fwd" size={18} className="chev" />
+            </Tap>
+          </div>
+        ) : (
+          <Tap className="card row" soft style={{ width: '100%', textAlign: 'left', boxShadow: 'inset 0 0 0 1.5px var(--acc-line)' }} onClick={() => nav.push('diet-interview')}>
+            <span className="ai-badge"><Icon name="food" size={18} /></span>
+            <span className="grow col" style={{ gap: 2 }}><span className="t-h3">Montar meu cardápio</span><span className="t-cap">Entrevista de 1 minuto. Sai a semana inteira, dentro da sua meta, com lista de compras.</span></span>
+            <Icon name="fwd" size={18} className="chev dim" />
+          </Tap>
+        )}
+      </div>
 
       {MEAL_SLOTS.map((slot) => {
         const items = meals[slot] || [];
         const kcal = items.reduce((a, it) => a + (foodById(it.food)?.kcal || 0) * it.qty, 0);
+        const planned = items.length ? [] : plannedFor(slot);
         return (
           <div className="section" key={slot} style={{ marginTop: '1.25rem' }}>
             <div className="section-h"><span className="t-h2">{slot}</span><span className="t-cap tnum">{kcal ? `${fmt(kcal)} kcal` : ''}</span></div>
@@ -64,9 +92,9 @@ export default function Alimentacao() {
                 if (!f) return null;
                 return (
                   <motion.div key={it.food + idx} className="list-row no-icon" layout transition={springOr(SPRING.default)}>
-                    <span className="grow col" style={{ gap: 2 }}><span className="t-body" style={{ fontWeight: 500 }}>{f.name}</span><span className="t-cap">{it.qty !== 1 ? `${it.qty.toLocaleString('pt-BR')} × ` : ''}{f.portion}</span></span>
+                    <span className="grow col" style={{ gap: 2 }}><span className="t-body" style={{ fontWeight: 500 }}>{f.name}</span><span className="t-cap">{fmtPortion(it.qty, f.portion)}</span></span>
                     <span className="t-cap tnum">{fmt(f.kcal * it.qty)} kcal</span>
-                    <Tap className="close-btn" style={{ width: 28, height: 28 }} aria-label={`Remover ${f.name}`} onClick={() => {
+                    <Tap className="close-btn" style={{ width: 36, height: 36, marginLeft: '.25rem' }} aria-label={`Remover ${f.name}`} onClick={() => {
                       const removed = act.removeFood(slot, idx); haptics.tap();
                       // desfazer reenvia o mesmo id: o servidor restaura a entrada
                       showToast(`${f.name} removido`, { icon: 'trash', action: { label: 'Desfazer', run: () => act.addFood(slot, it.food, it.qty, removed?.entryId) } });
@@ -74,9 +102,21 @@ export default function Alimentacao() {
                   </motion.div>
                 );
               })}
-              <Tap className="list-row no-icon" onClick={() => nav.push('meal-add', { slot })}>
-                <span className="row gap-s acc-t" style={{ fontWeight: 600 }}><Icon name="plus" size={18} />Adicionar {items.length ? 'mais' : 'alimento'}</span>
-              </Tap>
+              {planned.map((m) => (
+                <div key={m.key} className="list-row no-icon col" style={{ alignItems: 'stretch', gap: '.625rem' }}>
+                  <span className="row between"><span className="t-over">{planned.length > 1 ? m.label : 'Do cardápio'}</span><span className="t-cap tnum">{fmt(m.kcal)} kcal · {m.protein_g} g prot.</span></span>
+                  <span className="t-sub" style={{ lineHeight: 1.45 }}>{m.items.map((i) => <span key={i.id} style={{ display: 'block' }}>{i.name} · {i.measure.replace(/\s*\(.*\)$/, '')}</span>)}</span>
+                  <div className="row gap-s">
+                    <Btn size="sm" className="grow" icon="check" disabled={busy === m.key} onClick={async () => { setBusy(m.key); await logMeal(m); setBusy(null); }}>{busy === m.key ? 'Registrando…' : 'Comi isso'}</Btn>
+                    <Btn size="sm" kind="secondary" className="grow" onClick={() => nav.push('meal-add', { slot })}>Comi outra coisa</Btn>
+                  </div>
+                </div>
+              ))}
+              {!planned.length && (
+                <Tap className="list-row no-icon" onClick={() => nav.push('meal-add', { slot })}>
+                  <span className="row gap-s acc-t" style={{ fontWeight: 600 }}><Icon name="plus" size={18} />Adicionar {items.length ? 'mais' : 'alimento'}</span>
+                </Tap>
+              )}
             </div>
           </div>
         );

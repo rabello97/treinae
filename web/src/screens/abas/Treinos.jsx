@@ -35,16 +35,6 @@ export default function Treinos() {
         </div>
       </div>
 
-      <div className="section" style={{ marginTop: '1rem' }}>
-        <div className="card note-card">
-          <span className="ai-badge"><Icon name="sparkle" size={18} /></span>
-          <span className="col gap-xs grow">
-            <span className="t-h3">Revisão do personal</span>
-            <span className="t-sub">{LIVE ? (today?.coach_note || s.planMeta?.coachNote || 'A cada treino eu ajusto as cargas pelo que você realmente fez.') : 'Subi 2,5 kg no supino reto: você fechou as repetições nas duas últimas semanas.'}</span>
-          </span>
-        </div>
-      </div>
-
       <div className="section">
         <div className="section-h"><span className="t-h2">Seu plano da semana</span><Tap className="nav-btn" style={{ fontSize: '.9375rem', height: 'auto' }} onClick={() => nav.push('edit-plan')}>Ajustar</Tap></div>
         <div className="col gap-s">

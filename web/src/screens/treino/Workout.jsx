@@ -57,15 +57,16 @@ export default function Workout({ id = 'A' }) {
       </div>
 
       <div className="section" style={{ marginTop: '1.25rem' }}>
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline', padding: '0 .25rem .5rem' }}>
-          <span className="t-cap">Toque no círculo para marcar o que fez</span>
+        <div className="row" style={{ justifyContent: 'space-between', padding: '0 .25rem .25rem' }}>
           {doneCount < w.exercises.length
-            ? <Tap className="t-cap acc-t" style={{ minHeight: 44, padding: '0 .25rem', display: 'inline-flex', alignItems: 'center' }} onClick={() => { haptics.success(); act.checkExercises(w.id, null, true); }}>Marcar todos</Tap>
-            : <Tap className="t-cap acc-t" style={{ minHeight: 44, padding: '0 .25rem', display: 'inline-flex', alignItems: 'center' }} onClick={() => act.checkExercises(w.id, null, false)}>Desmarcar</Tap>}
-          {inProgress && <Tap className="t-cap" style={{ marginLeft: '.75rem', minHeight: 44, display: 'inline-flex', alignItems: 'center' }} onClick={manage}>Recomeçar / cancelar</Tap>}
+            ? <Tap className="t-cap acc-t" style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', fontWeight: 600 }} onClick={() => { haptics.success(); act.checkExercises(w.id, null, true); }}>Marcar todos</Tap>
+            : <Tap className="t-cap acc-t" style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', fontWeight: 600 }} onClick={() => act.checkExercises(w.id, null, false)}>Desmarcar todos</Tap>}
+          {inProgress && <Tap className="t-cap" style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center' }} onClick={manage}>Recomeçar / cancelar</Tap>}
         </div>
         <div className="list">
-          {w.exercises.map((e, i) => {
+          {w.exercises.map((e0, i) => {
+            const e = live?.[i] ? { ...e0, ex: live[i].ex } : e0; // exercício trocado durante o treino
+            const swapped = !!s.workout?.swaps?.[i] && inProgress;
             const ex = exById(e.ex);
             return (
               <div key={e.ex + i} className="list-row" style={{ paddingTop: '.75rem', paddingBottom: '.75rem', paddingLeft: '.25rem' }}>
@@ -81,16 +82,20 @@ export default function Workout({ id = 'A' }) {
                   {['warmup', 'cooldown', 'cardio'].includes(e.role) && <span className="t-over acc-t">{{ warmup: 'Aquecimento', cooldown: 'Alongamento final', cardio: 'Aeróbico' }[e.role]}</span>}
                   {(e.supersetNext || w.exercises[i - 1]?.supersetNext) && <span className="t-over acc-t">Bi-set {e.supersetNext ? '· 1º' : '· 2º'}</span>}
                   <span className="t-h3">{ex.name}</span>
+                  {swapped && <span className="t-cap acc-t">No lugar de {exById(s.workout.swaps[i]).name}</span>}
                   <span className="t-cap tnum">{e.target} · {ex.muscle}</span>
                   <span className="t-cap dim tnum ell">{e.last && e.last !== '—' ? `Última ${compactLast(e.last)} · ` : ''}pausa {fmtRest(e.rest)}</span>
                 </span>
-                <Icon name="fwd" size={18} className="chev" />
+                </Tap>
+                <Tap aria-label={`Trocar ${ex.name}`} className="nav-btn icon-only" style={{ flex: 'none', color: swapped ? 'var(--acc-text)' : undefined }}
+                  onClick={() => { act.prepareWorkout(w.id); nav.openSheet('swap', { exIdx: i }); }}>
+                  <Icon name="swap" size={19} />
                 </Tap>
               </div>
             );
           })}
         </div>
-        <p className="t-cap" style={{ padding: '.625rem .25rem 0', margin: 0 }}>Máquina ocupada durante o treino? Você troca por um exercício equivalente sem perder o plano.</p>
+        <p className="t-cap" style={{ padding: '.625rem .25rem 0', margin: 0 }}>Máquina ocupada? Toque em <Icon name="swap" size={13} /> para trocar por um equivalente; o plano continua o mesmo.</p>
       </div>
     </Screen>
   );

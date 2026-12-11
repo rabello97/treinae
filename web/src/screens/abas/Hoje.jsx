@@ -4,6 +4,81 @@ import { useRemote } from '../../api/remote';
 import { Screen, Avatar, Btn, Tap, ExArt, Ring, Bar, OfflineBanner, Sk, Empty, Chip } from '../../ui/kit';
 import Icon from '../../ui/Icon';
 import { exById, placeLabel } from '../../data/exercises';
+import { useState } from 'react';
+import { useMealPlan, useLogMeal, SLOT_OF } from './Cardapio';
+import { useMeasurements } from './Medidas';
+import * as liveApi from '../../api/live';
+import { haptics } from '../../lib/haptics';
+
+const fmtKg = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const daysSince = (d) => Math.floor((new Date(liveApi.today()) - new Date(d)) / 86400000);
+
+function CheckRow({ done, title, sub, onCheck, onOpen, checkLabel }) {
+  return (
+    <div className="list-row" style={{ paddingLeft: '.25rem' }}>
+      <Tap aria-label={checkLabel} onClick={onCheck} style={{ width: 44, height: 44, display: 'grid', placeItems: 'center', flex: 'none' }} disabled={!onCheck}>
+        <span className={`check ${done ? 'on' : ''}`} style={{ width: '1.625rem', height: '1.625rem' }}>{done && <Icon name="check" size={15} stroke={3} />}</span>
+      </Tap>
+      <Tap className="row grow" onClick={onOpen} style={{ gap: '.5rem', minWidth: 0, textAlign: 'left', justifyContent: 'flex-start' }}>
+        <span className="grow col" style={{ gap: 2, minWidth: 0, opacity: done ? 0.55 : 1 }}>
+          <span className="t-body" style={{ fontWeight: 600 }}>{title}</span>
+          {sub && <span className="t-cap">{sub}</span>}
+        </span>
+        {onOpen && <Icon name="fwd" size={16} className="chev dim" />}
+      </Tap>
+    </div>
+  );
+}
+
+// O dia em uma lista: treino (ou caminhada no descanso), próxima refeição, proteína e pesagem.
+function DayChecklist({ today, restDay, trainedToday, inProgress }) {
+  const nav = useNav();
+  const { s, profile } = useStore();
+  const { plan } = useMealPlan();
+  const logMeal = useLogMeal();
+  const { summary } = useMeasurements();
+  const [busy, setBusy] = useState(false);
+  const walkKey = `treinae.caminhada.${profile.id}.${liveApi.today()}`;
+  const [walk, setWalk] = useState(() => { try { return localStorage.getItem(walkKey) === '1'; } catch { return false; } });
+  const totals = mealTotals(s.meals);
+  const pGoal = (s.macroGoal || { p: 150 }).p;
+  const meals = plan?.meals || [];
+  const loggedSlot = (m) => (s.meals[SLOT_OF(m)] || []).length > 0;
+  const next = meals.find((m) => !loggedSlot(m));
+  const mealsDone = meals.filter(loggedSlot).length;
+  const w = summary.latest.weight_kg;
+  const age = w ? daysSince(w.date) : null;
+  const weighDue = !w || age >= 7;
+
+  const rows = [];
+  if (restDay) {
+    rows.push({ key: 'walk', done: walk || trainedToday, title: trainedToday ? 'Treino feito' : 'Descanso ativo: caminhada de 30 min', sub: trainedToday ? `Treino ${today.id} · ${today.name}` : 'Ajuda no gasto do dia sem cansar para o próximo treino',
+      onCheck: trainedToday ? null : () => { const v = !walk; setWalk(v); try { localStorage.setItem(walkKey, v ? '1' : '0'); } catch { /* ok */ } if (v) haptics.success(); },
+      checkLabel: walk ? 'Desmarcar caminhada' : 'Marcar caminhada feita' });
+  } else {
+    rows.push({ key: 'train', done: trainedToday, title: trainedToday ? `Treino ${today.id} feito` : `Treino ${today.id} · ${today.name}`, sub: trainedToday ? 'Bom trabalho' : inProgress ? 'Em andamento · toque para continuar' : `${today.exercises.length} exercícios · ~${today.minutes} min`,
+      onOpen: () => nav.push('workout', { id: today.id }), checkLabel: 'Abrir a ficha do treino', onCheck: trainedToday ? null : () => nav.push('workout', { id: today.id }) });
+  }
+  if (plan) {
+    rows.push({ key: 'meal', done: !next, title: next ? `${next.label}: ${next.items.slice(0, 3).map((i) => i.name).join(', ')}${next.items.length > 3 ? '…' : ''}` : 'Refeições do dia registradas',
+      sub: `${mealsDone} de ${meals.length} refeições${next ? ` · ${Math.round(next.kcal)} kcal, ${next.protein_g} g de proteína` : ''}`,
+      onCheck: next && !busy ? async () => { setBusy(true); await logMeal(next); setBusy(false); } : null, checkLabel: next ? `Comi ${next.label.toLowerCase()} do cardápio` : '',
+      onOpen: () => nav.setTab('alimentacao') });
+  } else {
+    rows.push({ key: 'meal', done: false, title: 'Montar o cardápio da semana', sub: '1 minuto de perguntas · sai com lista de compras', onOpen: () => nav.push('diet-interview'), onCheck: () => nav.push('diet-interview'), checkLabel: 'Montar cardápio' });
+  }
+  rows.push({ key: 'prot', done: totals.p >= pGoal, title: totals.p >= pGoal ? 'Proteína do dia batida' : `Faltam ${Math.round(pGoal - totals.p)} g de proteína`, sub: `${Math.round(totals.p)} de ${pGoal} g`, onOpen: () => nav.setTab('alimentacao'), checkLabel: 'Proteína do dia' });
+  if (weighDue || age === 0) {
+    rows.push({ key: 'weigh', done: age === 0, title: age === 0 ? `Pesagem feita · ${fmtKg(w.value)} kg` : 'Pesagem da semana', sub: age === 0 ? (w.delta != null ? `${w.delta > 0 ? '+' : ''}${fmtKg(w.delta)} kg desde o início` : 'Primeiro registro') : 'De manhã, em jejum, depois do banheiro', onOpen: () => nav.push('measure-add'), onCheck: age === 0 ? null : () => nav.push('measure-add'), checkLabel: 'Registrar peso' });
+  }
+  const done = rows.filter((r) => r.done).length;
+  return (
+    <div className="section" style={{ marginTop: '1rem' }}>
+      <div className="section-h"><span className="t-h2">Seu dia</span><span className="t-cap tnum">{done} de {rows.length} feitos</span></div>
+      <div className="list">{rows.map(({ key, ...r }) => <CheckRow key={key} {...r} />)}</div>
+    </div>
+  );
+}
 
 const WD = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -67,12 +142,26 @@ export default function Hoje() {
             <div className="glow" />
             <Empty icon="sparkle" title="Seu primeiro treino está pronto"
               text="Comece pelo Treino A. O personal ajusta as cargas a partir do que você fizer hoje."
-              action={<Btn onClick={start} icon="play">Começar Treino A</Btn>} />
+              action={<Btn onClick={() => nav.push('workout', { id: today.id })} icon="check">Abrir a ficha do Treino {today.id}</Btn>} />
           </div>
+          <DayChecklist today={today} restDay={false} trainedToday={false} inProgress={w?.planId === today.id} />
         </div>
       ) : (
         <>
-          {/* Treino do dia */}
+          <DayChecklist today={today} restDay={restDay} trainedToday={!!t?.week?.days?.some((d) => d.date === t.date && d.status === 'done')} inProgress={w?.planId === today.id} />
+
+          {/* Treino do dia (no descanso vira um lembrete do próximo, menor) */}
+          {restDay && !(w && w.planId === today.id) ? (
+            <div className="section" style={{ marginTop: '1rem' }}>
+              <div className="list">
+                <Tap className="list-row" onClick={() => nav.push('workout', { id: today.id })}>
+                  <ExArt id={today.exercises[0]?.ex} size={44} radius={12} />
+                  <span className="grow col" style={{ gap: 2 }}><span className="t-cap">Próximo treino · {nextLabel}</span><span className="t-body" style={{ fontWeight: 600 }}>{today.name}</span></span>
+                  <span className="t-cap acc-t" style={{ fontWeight: 600 }}>Treinar hoje</span>
+                </Tap>
+              </div>
+            </div>
+          ) : (
           <div className="section" style={{ marginTop: '1rem' }}>
             <div className="card hero-card">
               <div className="glow" />
@@ -99,6 +188,7 @@ export default function Hoje() {
               )}
             </div>
           </div>
+          )}
 
           {/* Nota do personal */}
           <div className="section" style={{ marginTop: '.75rem' }}>
@@ -144,12 +234,7 @@ export default function Hoje() {
                 <span className="t-h3 mt-s">{lvl ? lvl.name : profile.level}</span>
                 <span className="t-cap">{lvl ? (lvl.key === 'avancado' ? 'Nível máximo' : `Faltam ${lvl.workouts_to_next} treinos para ${lvl.key === 'iniciante' ? 'Intermediário' : 'Avançado'}`) : 'Faltam 6 treinos para Avançado'}</span>
               </Tap>
-              <Tap className="stat" soft style={{ textAlign: 'left' }} onClick={() => nav.setTab('alimentacao')}>
-                <span className="row between"><Icon name="food" size={20} className="acc-t" /><span className="t-cap tnum">{Math.round((totals.kcal / s.kcalGoal) * 100)}%</span></span>
-                <span className="num-md mt-s tnum">{totals.kcal.toLocaleString('pt-BR')}<span className="t-cap" style={{ fontFamily: 'var(--font-ui)' }}> kcal</span></span>
-                <Bar thin value={totals.kcal / s.kcalGoal} />
-                <span className="t-cap">Meta {s.kcalGoal.toLocaleString('pt-BR')} kcal</span>
-              </Tap>
+              <WeightTile />
             </div>
           </div>
 
@@ -182,5 +267,18 @@ function HojeSkeleton() {
       <Sk h={92} r={20} />
       <Sk h={110} r={20} />
     </div>
+  );
+}
+
+function WeightTile() {
+  const nav = useNav();
+  const { summary } = useMeasurements();
+  const w = summary.latest.weight_kg;
+  return (
+    <Tap className="stat" soft style={{ textAlign: 'left' }} onClick={() => nav.push(w ? 'measurements' : 'measure-add')}>
+      <span className="row between"><Icon name="scale" size={20} className="acc-t" />{w?.delta != null && <span className={`t-cap tnum ${w.delta <= 0 ? 'acc-t' : ''}`}>{w.delta > 0 ? '+' : ''}{fmtKg(w.delta)} kg</span>}</span>
+      <span className="num-md mt-s tnum">{w ? fmtKg(w.value) : '—'}<span className="t-cap" style={{ fontFamily: 'var(--font-ui)' }}> kg</span></span>
+      <span className="t-cap">{w ? (w.delta != null ? 'desde o início' : 'peso atual') : 'Registrar peso'}</span>
+    </Tap>
   );
 }
