@@ -71,10 +71,13 @@ function DayChecklist({ today, restDay, trainedToday, inProgress }) {
   if (weighDue || age === 0) {
     rows.push({ key: 'weigh', done: age === 0, title: age === 0 ? `Pesagem feita · ${fmtKg(w.value)} kg` : 'Pesagem da semana', sub: age === 0 ? (w.delta != null ? `${w.delta > 0 ? '+' : ''}${fmtKg(w.delta)} kg desde o início` : 'Primeiro registro') : 'De manhã, em jejum, depois do banheiro', onOpen: () => nav.push('measure-add'), onCheck: age === 0 ? null : () => nav.push('measure-add'), checkLabel: 'Registrar peso' });
   }
-  const done = rows.filter((r) => r.done).length;
+  // cada refeição do cardápio conta como um item feito
+  const mealExtra = plan ? Math.max(0, meals.length - 1) : 0;
+  const done = rows.filter((r) => r.done && r.key !== 'meal').length + (plan ? mealsDone : 0);
+  const total = rows.length + mealExtra;
   return (
     <div className="section" style={{ marginTop: '1rem' }}>
-      <div className="section-h"><span className="t-h2">Seu dia</span><span className="t-cap tnum">{done} de {rows.length} feitos</span></div>
+      <div className="section-h"><span className="t-h2">Seu dia</span><span className="t-cap tnum">{done} de {total} feitos</span></div>
       <div className="list">{rows.map(({ key, ...r }) => <CheckRow key={key} {...r} />)}</div>
     </div>
   );

@@ -140,6 +140,13 @@ export function CoachSheet({ entryKey, context, exerciseId, ask }) {
     : context === 'alimentacao' ? 'Oi! Sou sua nutricionista no app. Vejo o que você comeu hoje e o seu cardápio; pergunte sobre proteína, trocas, o que comer agora ou como compensar uma refeição fora.'
     : 'Oi! Sou seu personal e nutricionista no app. Vejo seu treino, o que você comeu hoje e o cardápio. Pergunte o que quiser.';
   const [msgs, setMsgs] = useState([{ me: false, t: intro }]);
+  // fora do treino, retoma a conversa de onde parou (últimas mensagens)
+  useEffect(() => {
+    if (!LIVE || item || about || ask || !profile) return;
+    live.get(`/profiles/${profile.id}/coach/messages?limit=12`).then((r) => {
+      if (r?.items?.length) setMsgs((m) => (m.length > 1 ? m : [...r.items.map((x) => ({ me: x.role === 'user', t: x.text, old: true })), { me: false, t: intro }]));
+    }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState('');
   const [failed, setFailed] = useState(null);

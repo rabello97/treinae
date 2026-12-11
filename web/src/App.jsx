@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, animate, useMotionValue } from 'motion/react';
 import { useNav, TABS } from './nav/nav';
 import Stack from './nav/Stack';
@@ -137,7 +137,22 @@ function MiniPlayer() {
 // Botão flutuante do assistente (personal + nutricionista), sempre à mão nas abas.
 function AssistantFab({ mini }) {
   const nav = useNav();
-  const pushed = nav.st.stacks[nav.st.tab].length > 1;
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const last = new WeakMap();
+    const on = (e) => {
+      const el = e.target;
+      if (!(el instanceof Element) || !el.classList.contains('scroll')) return;
+      const y = el.scrollTop, prev = last.get(el) ?? 0;
+      last.set(el, y);
+      if (y < 80 || y - prev < -6) setAway(false);
+      else if (y - prev > 6) setAway(true);
+    };
+    document.addEventListener('scroll', on, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', on, { capture: true });
+  }, []);
+  useEffect(() => setAway(false), [nav.st.tab]);
+  const pushed = nav.st.stacks[nav.st.tab].length > 1 || away;
   const screen = nav.st.tab === 'alimentacao' ? 'alimentacao' : 'geral';
   return (
     <motion.button type="button" className={`fab ${mini ? 'over-mini' : ''}`} aria-label="Abrir assistente: personal e nutricionista"

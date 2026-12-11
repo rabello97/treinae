@@ -178,8 +178,8 @@ svg { display: block; }
 .scroll::-webkit-scrollbar { display: none; }
 .scroll-pad-top { height: calc(var(--sat-in) + 2.75rem); }
 .scroll-pad-bottom { height: calc(var(--sab) + 2rem); }
-.has-tabs .scroll-pad-bottom { height: calc(var(--sab) + var(--tab-h) + 1.5rem); }
-.has-mini .scroll-pad-bottom { height: calc(var(--sab) + var(--tab-h) + 5.25rem); }
+.has-tabs .scroll-pad-bottom { height: calc(var(--sab) + var(--tab-h) + 5.5rem); }
+.has-mini .scroll-pad-bottom { height: calc(var(--sab) + var(--tab-h) + 9.25rem); }
 
 /* Barra superior translúcida; aparece conforme o conteúdo passa por baixo */
 .navbar {
