@@ -137,7 +137,8 @@ export function CoachSheet({ entryKey, context, exerciseId, ask }) {
   const intro = item
     ? `Tô de olho no seu ${ex.name.toLowerCase()}. Última vez: ${item.last}. Pergunte o que quiser — respondo curto.`
     : about ? `Vamos falar de ${about.name.toLowerCase()}.`
-    : 'Oi! Posso ajustar seu treino, explicar um exercício ou mudar o plano da semana. O que você precisa?';
+    : context === 'alimentacao' ? 'Oi! Sou sua nutricionista no app. Vejo o que você comeu hoje e o seu cardápio; pergunte sobre proteína, trocas, o que comer agora ou como compensar uma refeição fora.'
+    : 'Oi! Sou seu personal e nutricionista no app. Vejo seu treino, o que você comeu hoje e o cardápio. Pergunte o que quiser.';
   const [msgs, setMsgs] = useState([{ me: false, t: intro }]);
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState('');
@@ -160,7 +161,7 @@ export function CoachSheet({ entryKey, context, exerciseId, ask }) {
     if (!online) return;
     setTyping(true); setFailed(null);
     if (LIVE) {
-      live.post(`/profiles/${profile.id}/coach/messages`, { text: q, context: { screen: item ? 'exec' : context === 'hoje' ? 'hoje' : 'outro', ...(item ? { exercise_id: item.ex, session_id: w.sessionId } : about ? { exercise_id: about.id } : {}) } })
+      live.post(`/profiles/${profile.id}/coach/messages`, { text: q, context: { screen: item ? 'exec' : ['hoje', 'alimentacao', 'geral'].includes(context) ? context : 'outro', ...(item ? { exercise_id: item.ex, session_id: w.sessionId } : about ? { exercise_id: about.id } : {}) } })
         .then((r) => { setTyping(false); setMsgs((m) => [...m, { me: false, t: r.text, safety: r.safety }]); applyActions(r.actions); if (r.safety) haptics.warning(); })
         .catch((e) => { setTyping(false); if (e?.code === 'coach_limit') setLimit(true); else setFailed(q); });
       return;
@@ -180,13 +181,16 @@ export function CoachSheet({ entryKey, context, exerciseId, ask }) {
     haptics.tap();
     setMsgs((m) => [...m, { me: true, t: q }]); setText(''); reply(q);
   };
-  const quick = item ? ['Como faço?', 'Quero mais difícil', 'Senti dor'] : about ? ['Como faço?', 'Que carga usar?', 'Posso fazer em casa?'] : ['Está fácil demais?', 'Como faço?', 'Senti dor'];
+  const quick = item ? ['Como faço?', 'Quero mais difícil', 'Senti dor'] : about ? ['Como faço?', 'Que carga usar?', 'Posso fazer em casa?']
+    : context === 'alimentacao' ? ['Quanto falta de proteína hoje?', 'O que como no lanche?', 'Comi fora, como compenso?', 'Troca pro jantar']
+    : context === 'geral' ? ['Quanto falta de proteína hoje?', 'O que comer antes do treino?', 'Treino de hoje está bom?', 'Senti dor']
+    : ['Está fácil demais?', 'Como faço?', 'Senti dor'];
   // pergunta já pronta (ex.: "Pedir passo a passo" no detalhe do exercício)
   const asked = useRef(false);
   useEffect(() => { if (ask && !asked.current) { asked.current = true; send(ask); } }, [ask]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <Sheet entryKey={entryKey} snaps={[0.64, 0.94]} title="Seu personal" sub={item || about ? `Sobre: ${ex.name}` : 'Treino, cargas e dúvidas'}
+    <Sheet entryKey={entryKey} snaps={[0.64, 0.94]} title={context === 'alimentacao' ? 'Sua nutricionista' : context === 'geral' ? 'Seu assistente' : 'Seu personal'} sub={item || about ? `Sobre: ${ex.name}` : context === 'alimentacao' ? 'Dieta, proteína e trocas' : context === 'geral' ? 'Personal e nutricionista' : 'Treino, cargas e dúvidas'}
       footer={
         <div className="col gap-s">
           <div className="chips">{quick.map((q) => <Chip key={q} onClick={() => send(q)}>{q}</Chip>)}</div>

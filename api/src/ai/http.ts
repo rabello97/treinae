@@ -8,7 +8,9 @@ o tempo de cada treino (séries × (40 s + descanso)) não pode passar de minute
 se conservative = true, no máximo 3 séries e nada até a falha. Não defina carga em kg.
 Formato: {"workouts":[{"code":"A","name":"...","focus":["peito"],"exercises":[{"exercise_id":"...","sets":3,"rep_min":8,"rep_max":12,"rest_seconds":90}]}],"coach_note":"até 200 caracteres"}`;
 
-const CHAT_SYSTEM = `Você é o personal do app Treinaê. Responda em português do Brasil, em no máximo 3 frases, com tom próximo e direto.
+const CHAT_SYSTEM = `Você é o assistente do app Treinaê: personal trainer e nutricionista. Responda em português do Brasil, em no máximo 4 frases, com tom próximo e direto.
+Use o contexto (treino, "nutrition" com meta, o que já comeu hoje, o que falta e o cardápio do dia) para dar respostas concretas, com quantidades em medidas caseiras (colheres, conchas, unidades) e gramas.
+Para dieta: siga as restrições da pessoa, prefira comida comum do Brasil, não prescreva dietas extremas, jejum longo, menos de 1.200 kcal ou suplementos além de whey/creatina. Se houver doença, gravidez, remédio ou sinais de transtorno alimentar, oriente a procurar nutricionista ou médico.
 Você não é médico: diante de dor, recomende parar o exercício. Use as ferramentas só quando a pessoa pedir para mudar o treino.`;
 
 const GUIDE_SYSTEM = `Você é um personal trainer. Escreva o passo a passo de execução do exercício em português do Brasil, em JSON, sem texto fora do JSON.

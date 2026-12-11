@@ -13,6 +13,14 @@ export const noneProvider: AIProvider = {
   async chat(input: ChatInput): Promise<ChatOutput> {
     const t = normalize(input.text);
     const ex = input.context.exercise;
+    // sem IA: responde o básico de alimentação com os números do dia
+    const n = input.context.nutrition as { falta_hoje?: { kcal: number; proteina_g: number } | null } | undefined;
+    if (/(proteina|caloria|kcal|falta|comer|lanche|dieta|jantar|almoco)/.test(t) && n?.falta_hoje) {
+      const f = n.falta_hoje;
+      return { text: f.proteina_g > 0
+        ? `Hoje ainda faltam ${f.proteina_g} g de proteína e ${Math.max(0, f.kcal)} kcal. Um filé de frango (120 g) tem ~38 g de proteína; 1 pote de iogurte + 1 scoop de whey, ~30 g.`
+        : `Você já bateu a proteína de hoje${f.kcal > 0 ? ` e ainda cabem ${f.kcal} kcal` : ''}. Siga o cardápio nas próximas refeições.`, actions: [] };
+    }
     if (/(mais dificil|mais pesado|aumenta|subir carga)/.test(t)) {
       return { text: 'Fechado. Subo 2,5 kg nas séries restantes e mantenho as repetições. Se a última ficar muito pesada, me avisa.', actions: [{ name: 'bump_remaining_sets', args: { kg_delta: 2.5 } }] };
     }

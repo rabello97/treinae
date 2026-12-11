@@ -351,6 +351,25 @@ describe('treino offline, recordes e progressão', () => {
     } finally { setAIProvider(null); }
   });
 
+  it('assistente (botão flutuante) recebe o contexto de alimentação do dia', async () => {
+    const { c, profileId } = await onboarded({ plan: false });
+    const today = new Date().toISOString().slice(0, 10);
+    await c.put(`/profiles/${profileId}/nutrition/entries/${randomUUID()}`, { date: today, meal: 'almoco', food_id: 'frango', qty: 1, portion_g: 120 });
+    let seen: any = null;
+    setAIProvider({ ...noneProvider, name: 'fake', model: 'fake-1', chat: async (input) => { seen = input; return { text: 'Faltam uns 100 g de proteína.', actions: [] }; } });
+    try {
+      const r = await c.post(`/profiles/${profileId}/coach/messages`, { text: 'quanto falta de proteína hoje?', context: { screen: 'geral' } });
+      expect(r.status).toBe(200);
+      expect(seen.context.screen).toBe('geral');
+      expect(seen.context.nutrition.meta.kcal).toBeGreaterThan(1000);
+      expect(seen.context.nutrition.comido_hoje.proteina_g).toBeGreaterThan(30);
+      expect(seen.context.nutrition.falta_hoje.proteina_g).toBe(seen.context.nutrition.meta.proteina_g - seen.context.nutrition.comido_hoje.proteina_g);
+    } finally { setAIProvider(null); }
+    // sem IA também responde com os números
+    const r2 = (await c.post(`/profiles/${profileId}/coach/messages`, { text: 'quanto falta de proteína?', context: { screen: 'alimentacao' } })).body;
+    expect(r2.text).toMatch(/proteína/);
+  });
+
   it('busca de alimentos acha peixes e pratos comuns', async () => {
     const c = await client();
     const names = async (q: string) => (await c.get(`/foods?q=${encodeURIComponent(q)}`)).body.items.map((f: any) => f.name);

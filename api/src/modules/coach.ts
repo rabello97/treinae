@@ -3,7 +3,10 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { and, desc, eq, gte, lt, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { coachMessages, exercises } from '../db/schema.js';
+import { coachMessages, exercises, foods, mealPlanItems, mealPlans, nutritionEntries, nutritionGoals, nutritionPreferences, bodyMeasurements as measurements } from '../db/schema.js';
+import { dietName } from '../seed/data/diet.js';
+import { MEAL_LABEL } from '../domain/mealplan.js';
+import { refreshAutoGoal } from './profiles.js';
 import { authenticate, profileAccess } from '../plugins/auth.js';
 import { entitlementsOf } from '../domain/entitlements.js';
 import { blockedRegions, LEVEL_LABEL, type Level } from '../domain/rules.js';
@@ -29,6 +32,33 @@ export function sanitizeActions(actions: CoachAction[], allowedSwapIds: string[]
   return out.slice(0, 2);
 }
 
+// Contexto de alimentação para o assistente responder como nutricionista: meta, o que já comeu hoje,
+// o que falta e o cardápio do dia. Só números e nomes; nada de dado de saúde além do que a pessoa registrou.
+async function nutritionContext(profileId: string, tz: string, today: string) {
+  await refreshAutoGoal(profileId);
+  const [g] = await db.select().from(nutritionGoals).where(eq(nutritionGoals.profileId, profileId));
+  const eaten = await db.select({ e: nutritionEntries, name: foods.name }).from(nutritionEntries).innerJoin(foods, eq(foods.id, nutritionEntries.foodId))
+    .where(and(eq(nutritionEntries.profileId, profileId), eq(nutritionEntries.date, today), sql`${nutritionEntries.deletedAt} is null`));
+  const t = eaten.reduce((a, { e }) => ({ kcal: a.kcal + e.kcal, p: a.p + e.proteinG, c: a.c + e.carbsG, f: a.f + e.fatG }), { kcal: 0, p: 0, c: 0, f: 0 });
+  const [plan] = await db.select().from(mealPlans).where(and(eq(mealPlans.profileId, profileId), eq(mealPlans.status, 'active'))).orderBy(desc(mealPlans.createdAt)).limit(1);
+  const day = plan && plan.days > 1 ? (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7 : 0;
+  const items = plan ? await db.select({ i: mealPlanItems, name: foods.name }).from(mealPlanItems).innerJoin(foods, eq(foods.id, mealPlanItems.foodId))
+    .where(and(eq(mealPlanItems.mealPlanId, plan.id), eq(mealPlanItems.day, day))) : [];
+  const byMeal: Record<string, string[]> = {};
+  for (const { i, name } of items) (byMeal[MEAL_LABEL[i.meal] ?? i.meal] ??= []).push(`${dietName(i.foodId, name)} ${Math.round(i.grams)} g`);
+  const [pref] = await db.select().from(nutritionPreferences).where(eq(nutritionPreferences.profileId, profileId));
+  const [w] = await db.select().from(measurements).where(and(eq(measurements.profileId, profileId), sql`${measurements.weightKg} is not null`)).orderBy(desc(measurements.date)).limit(1);
+  const r = (n: number) => Math.round(n);
+  return {
+    meta: g ? { kcal: g.kcal, proteina_g: g.proteinG, carbo_g: g.carbsG, gordura_g: g.fatG } : null,
+    comido_hoje: { kcal: r(t.kcal), proteina_g: r(t.p), carbo_g: r(t.c), gordura_g: r(t.f), itens: eaten.slice(0, 25).map(({ e, name }) => `${dietName(e.foodId, name)} ${r(e.grams)} g`) },
+    falta_hoje: g ? { kcal: r(g.kcal - t.kcal), proteina_g: r(g.proteinG - t.p) } : null,
+    cardapio_de_hoje: byMeal,
+    restricoes: (pref?.data as { restrictions?: string[] } | undefined)?.restrictions ?? [],
+    peso_kg: w?.weightKg ?? null,
+  };
+}
+
 export async function coachRoutes(app: FastifyInstance) {
   const r = app.withTypeProvider<ZodTypeProvider>();
   r.addHook('preHandler', authenticate);
@@ -48,7 +78,7 @@ export async function coachRoutes(app: FastifyInstance) {
     config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
     schema: {
       tags: ['personal'], params: z.object({ id: uuid }),
-      body: z.object({ text: z.string().trim().min(1).max(1000), context: z.object({ screen: z.enum(['exec', 'hoje', 'outro']).default('outro'), session_id: uuid.optional(), exercise_id: z.string().max(120).optional(), current_kg: z.number().min(0).max(1000).optional() }).default({ screen: 'outro' }) }),
+      body: z.object({ text: z.string().trim().min(1).max(1000), context: z.object({ screen: z.enum(['exec', 'hoje', 'alimentacao', 'geral', 'outro']).default('outro'), session_id: uuid.optional(), exercise_id: z.string().max(120).optional(), current_kg: z.number().min(0).max(1000).optional() }).default({ screen: 'outro' }) }),
     },
   }, async (req, reply) => {
     const { profile: p } = await profileAccess(req, req.params.id);
@@ -82,6 +112,7 @@ export async function coachRoutes(app: FastifyInstance) {
             exercise: ex ? { id: ex.id, name: ex.namePt, cues: ex.cues, muscle: ex.muscle } : null,
             recent: ex && last.get(ex.id) ? [{ date: localDate(last.get(ex.id).at, p.tz), best: `${last.get(ex.id).kg} kg × ${last.get(ex.id).reps}` }] : [],
             week: { done: [...trained].filter((d) => d >= ws).length, target: p.daysPerWeek },
+            nutrition: await nutritionContext(p.id, p.tz, today),
           },
           history, text: req.body.text, allowedSwapIds: subs.map((s) => s.exercise_id),
         });

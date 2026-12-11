@@ -51,6 +51,7 @@ export default function App() {
             );
           })}
           {s.workout?.minimized && !execOpen && <MiniPlayer />}
+          <AssistantFab mini={!!(s.workout?.minimized && !execOpen)} />
           <TabBar />
         </>
       )}
@@ -130,5 +131,20 @@ function MiniPlayer() {
       <Tap className="btn btn-primary sm" style={{ height: '2.5rem', width: '2.5rem', padding: 0, borderRadius: '1.25rem' }} onClick={(e) => { e.stopPropagation(); open(); }} aria-label="Abrir execução"><Icon name="play" size={18} /></Tap>
       <div className="mini-prog"><motion.i animate={{ scaleX: st.total ? st.done / st.total : 0 }} /></div>
     </motion.div>
+  );
+}
+
+// Botão flutuante do assistente (personal + nutricionista), sempre à mão nas abas.
+function AssistantFab({ mini }) {
+  const nav = useNav();
+  const pushed = nav.st.stacks[nav.st.tab].length > 1;
+  const screen = nav.st.tab === 'alimentacao' ? 'alimentacao' : 'geral';
+  return (
+    <motion.button type="button" className={`fab ${mini ? 'over-mini' : ''}`} aria-label="Abrir assistente: personal e nutricionista"
+      initial={false} animate={{ scale: pushed ? 0.6 : 1, opacity: pushed ? 0 : 1 }} transition={springOr(SPRING.default)}
+      style={{ pointerEvents: pushed ? 'none' : 'auto' }} aria-hidden={pushed || undefined}
+      onClick={() => { haptics.tap(); nav.openSheet('coach', { context: screen }); }}>
+      <Icon name="sparkle" size={24} />
+    </motion.button>
   );
 }

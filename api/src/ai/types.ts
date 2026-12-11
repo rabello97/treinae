@@ -19,6 +19,7 @@ export type ChatInput = {
     screen: string; exercise?: { id: string; name: string; cues: string[]; muscle: string } | null;
     recent?: { date: string; best: string }[];
     week?: { done: number; target: number };
+    nutrition?: unknown;
   };
   history: ChatTurn[];
   text: string;
