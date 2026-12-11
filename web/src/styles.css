@@ -917,3 +917,8 @@ textarea.input { height: 6rem; padding: .875rem 1rem; resize: none; line-height:
 }
 /* rolagem vertical não disputa o gesto de voltar (horizontal) */
 .scroll { touch-action: pan-y; }
+
+/* indicador de carregamento pequeno (foto do prato) */
+.spinner { width: 1rem; height: 1rem; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--acc); animation: spin .8s linear infinite; display: inline-block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }

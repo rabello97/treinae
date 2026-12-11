@@ -113,6 +113,13 @@ export function StoreProvider({ children }) {
     return () => { removeEventListener('online', on); removeEventListener('offline', off); };
   }, []);
   useEffect(() => onPending(setPending), []);
+  useEffect(() => {
+    if (!LIVE) return;
+    let last = Date.now();
+    const vis = () => { if (document.visibilityState === 'visible' && Date.now() - last > 60_000) { last = Date.now(); act.loadProfile(sRef.current.activeId); } };
+    document.addEventListener('visibilitychange', vis);
+    return () => document.removeEventListener('visibilitychange', vis);
+  }, []);
 
   // persiste o que importa
   useEffect(() => {
@@ -381,9 +388,11 @@ export function StoreProvider({ children }) {
       },
 
       // --- refeições ---
-      addFood: (slot, food, qty, entryId = live.uuid(), foodData) => {
-        up((p) => ({ meals: { ...p.meals, [slot]: [...(p.meals[slot] || []), { food, qty, entryId }] }, ...(foodData ? { foods: { ...p.foods, [food]: foodData } } : {}) }));
-        if (LIVE) live.saveEntry(pid(), entryId, { date: live.today(), meal: live.MEAL_KEY[slot], food_id: food, qty });
+      // portionG: porção em gramas fora da padrão (foto do prato: o peso estimado)
+      addFood: (slot, food, qty, entryId = live.uuid(), foodData, portionG) => {
+        const key = portionG ? `${food}@${portionG}` : food;
+        up((p) => ({ meals: { ...p.meals, [slot]: [...(p.meals[slot] || []), { food: key, qty, entryId }] }, ...(foodData ? { foods: { ...p.foods, [key]: foodData } } : {}) }));
+        if (LIVE) live.saveEntry(pid(), entryId, { date: live.today(), meal: live.MEAL_KEY[slot], food_id: food, qty, ...(portionG ? { portion_g: portionG } : {}) });
       },
       removeFood: (slot, idx) => {
         const it = sRef.current.meals[slot]?.[idx];

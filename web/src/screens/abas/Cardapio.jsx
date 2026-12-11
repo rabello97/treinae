@@ -196,6 +196,7 @@ export function MealPlan() {
     try {
       await live.post(`/profiles/${profile.id}/meal-plan/generate?day=${day}`, body);
       prime(base, undefined); // recarrega todos os dias e a lista de compras
+      act.loadProfile(profile.id); // meta do diário igual à do cardápio
       haptics.success(); if (msg) showToast(msg, { icon: 'check' });
     } catch (e) { showToast(e?.code === 'not_found' || e?.status === 404 ? 'Não tenho acesso ao perfil dessa pessoa.' : 'Sem conexão. Tente de novo.', { icon: 'alert' }); }
     setBusy(false);

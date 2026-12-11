@@ -100,11 +100,13 @@ export async function seedExercises() {
   return rows.length;
 }
 
-type FoodSeed = { id: string; source: string; name: string; category: string; kcal100: number; protein100: number; carbs100: number; fat100: number; portionLabel: string; portionG: number; portions: { label: string; g: number }[]; popular: number };
+type FoodSeed = { id: string; source: string; name: string; category: string; kcal100: number; protein100: number; carbs100: number; fat100: number; portionLabel: string; portionG: number; portions: { label: string; g: number }[]; popular: number; aliases?: string[] };
+// palavras que a pessoa digita e não estão no nome da tabela ("peixe" acha tilápia, pescada…)
+const CATEGORY_WORDS: Record<string, string> = { 'Pescados e frutos do mar': 'peixe frutos do mar', 'Carnes e derivados': 'carne', 'Frutas e derivados': 'fruta', 'Verduras, hortaliças e derivados': 'legume verdura', 'Leite e derivados': 'laticinio', 'Bebidas (alcoólicas e não alcoólicas)': 'bebida' };
 
 export async function seedFoods() {
   const list: FoodSeed[] = dataFile('foods.json');
-  const rows = list.map((f) => ({ ...f, search: normalize(f.name) }));
+  const rows = list.map(({ aliases, ...f }) => ({ ...f, search: normalize([f.name, CATEGORY_WORDS[f.category] ?? '', ...(aliases ?? [])].join(' ')) }));
   for (let i = 0; i < rows.length; i += 200) {
     await db.insert(foods).values(rows.slice(i, i + 200)).onConflictDoUpdate({
       target: foods.id,

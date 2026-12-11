@@ -43,8 +43,10 @@ export function mapDay(day) {
   for (const [k, items] of Object.entries(day.meals)) {
     meals[MEAL_SLOT[k]] = items.map((it) => {
       const per = it.qty ? 1 / it.qty : 1;
-      foods[it.food_id] = { id: it.food_id, name: it.name, portion: it.portion_label, portionG: it.grams / it.qty, kcal: it.kcal * per, p: it.protein_g * per, c: it.carbs_g * per, g: it.fat_g * per };
-      return { food: it.food_id, qty: it.qty, entryId: it.entry_id };
+      // mesma comida com porções diferentes (cardápio, foto) não pode dividir a mesma chave
+      const key = `${it.food_id}@${Math.round(it.grams / (it.qty || 1))}`;
+      foods[key] = { id: it.food_id, name: it.name, portion: it.portion_label, portionG: it.grams / it.qty, kcal: it.kcal * per, p: it.protein_g * per, c: it.carbs_g * per, g: it.fat_g * per };
+      return { food: key, qty: it.qty, entryId: it.entry_id };
     });
   }
   return { meals, foods, goal: day.goal };

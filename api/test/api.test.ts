@@ -327,6 +327,40 @@ describe('treino offline, recordes e progressão', () => {
     } finally { setAIProvider(null); }
   });
 
+  it('foto do prato: itens da IA viram alimentos da base, com calorias da tabela', async () => {
+    const { c, profileId } = await onboarded({ plan: false });
+    const img = 'A'.repeat(400);
+    expect((await c.post(`/profiles/${profileId}/nutrition/photo`, { image: img })).body.error).toBe('ai_disabled');
+    setAIProvider({ ...noneProvider, name: 'fake', model: 'fake-1', mealPhoto: async () => ({ items: [
+      { name: 'arroz branco cozido', grams: 150, kcal: 999 }, { name: 'tilápia grelhada', grams: 120 }, { name: 'feijão carioca', grams: 100 }, { name: 'molho misterioso de marte', grams: 30, kcal: 50, protein_g: 1 },
+    ], confidence: 'media', note: 'ok' }) });
+    try {
+      const r = (await c.post(`/profiles/${profileId}/nutrition/photo`, { image: img })).body;
+      expect(r.items).toHaveLength(4);
+      const arroz = r.items[0];
+      expect(arroz.food_id).toBe('arroz');
+      expect(arroz.kcal).toBe(Math.round(128.26 * 1.5)); // da TACO, não da IA
+      expect(r.items[1].food_id).toBe('tilapia-grelhada');
+      expect(r.items[2].matched).toBe(true);
+      expect(r.items[3].matched).toBe(false);
+      // registra com o peso estimado
+      const today = new Date().toISOString().slice(0, 10);
+      await c.put(`/profiles/${profileId}/nutrition/entries/${randomUUID()}`, { date: today, meal: 'almoco', food_id: 'tilapia-grelhada', qty: 1, portion_g: 120 });
+      const day = (await c.get(`/profiles/${profileId}/nutrition/days/${today}`)).body;
+      expect(day.meals.almoco[0].grams).toBe(120);
+    } finally { setAIProvider(null); }
+  });
+
+  it('busca de alimentos acha peixes e pratos comuns', async () => {
+    const c = await client();
+    const names = async (q: string) => (await c.get(`/foods?q=${encodeURIComponent(q)}`)).body.items.map((f: any) => f.name);
+    expect((await names('tilapia')).some((n: string) => /Tilápia/.test(n))).toBe(true);
+    expect((await names('peixe')).length).toBeGreaterThan(5);
+    expect(await names('pão de queijo')).toContain('Pão de queijo');
+    expect((await names('pizza')).length).toBeGreaterThanOrEqual(3);
+    expect((await names('strogonof')).length).toBeGreaterThanOrEqual(1);
+  });
+
   it('emagrecimento: aeróbico no fim de cada treino, antes do alongamento, e cabe no tempo', async () => {
     const { plan } = await onboarded({ anamnesis: { goal: 'emagrecimento', minutes_per_session: 60 } });
     for (const w of plan.workouts) {

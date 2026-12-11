@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { motion } from 'motion/react';
 import { useNav } from '../../nav/nav';
 import { useStore, mealTotals, foodById, QS, LIVE } from '../../store';
@@ -97,7 +97,7 @@ export default function Alimentacao() {
                     <Tap className="close-btn" style={{ width: 36, height: 36, marginLeft: '.25rem' }} aria-label={`Remover ${f.name}`} onClick={() => {
                       const removed = act.removeFood(slot, idx); haptics.tap();
                       // desfazer reenvia o mesmo id: o servidor restaura a entrada
-                      showToast(`${f.name} removido`, { icon: 'trash', action: { label: 'Desfazer', run: () => act.addFood(slot, it.food, it.qty, removed?.entryId) } });
+                      showToast(`${f.name} removido`, { icon: 'trash', action: { label: 'Desfazer', run: () => { const [fid, g] = String(it.food).split('@'); act.addFood(slot, fid, it.qty, removed?.entryId, f, g ? +g : undefined); } } });
                     }}><Icon name="x" size={14} stroke={2.4} /></Tap>
                   </motion.div>
                 );
@@ -137,10 +137,10 @@ export default function Alimentacao() {
 }
 
 // ---------------- Adicionar alimento ----------------
-export function MealAdd({ slot = 'Almoço' }) {
+export function MealAdd({ slot = 'Almoço', query = '' }) {
   const nav = useNav();
   const { s, profile } = useStore();
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(query);
   const [dq, setDq] = useState('');
   useEffect(() => { const t = setTimeout(() => setDq(q.trim()), 250); return () => clearTimeout(t); }, [q]);
   // modo real: busca na Tabela TACO inteira pela API; offline, cai na lista local
@@ -156,7 +156,14 @@ export function MealAdd({ slot = 'Almoço' }) {
   return (
     <Screen title={slot} backLabel="Alimentação" right={<Tap className="nav-btn" style={{ fontWeight: 650 }} onClick={() => nav.pop()}>Concluído</Tap>}>
       <div className="pad col gap-m">
-        <label className="search"><Icon name="search" size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar alimento" aria-label="Buscar alimento" autoFocus={false} /></label>
+        {LIVE && (
+          <Tap className="card row" soft style={{ width: '100%', textAlign: 'left', boxShadow: 'inset 0 0 0 1.5px var(--acc-line)' }} onClick={() => nav.push('meal-photo', { slot })}>
+            <span className="ai-badge"><Icon name="camera" size={18} /></span>
+            <span className="grow col" style={{ gap: 2 }}><span className="t-h3">Foto do prato</span><span className="t-cap">A IA reconhece o que tem e estima o peso; você confere antes de salvar.</span></span>
+            <Icon name="fwd" size={18} className="chev dim" />
+          </Tap>
+        )}
+        <label className="search"><Icon name="search" size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar alimento (ex.: tilápia, pizza, pão de queijo)" aria-label="Buscar alimento" autoFocus={false} /></label>
         {!q && (
           <div className="col gap-s">
             <span className="t-over">Frequentes</span>
@@ -239,6 +246,92 @@ export function MealWeek() {
           <span className="ai-badge"><Icon name="sparkle" size={18} /></span>
           <span className="t-sub">{note}</span>
         </div>
+      </div>
+    </Screen>
+  );
+}
+
+// ---------------- Foto do prato ----------------
+// Reduz a foto no aparelho (lado maior 1024 px, JPEG) antes de enviar: rápido e leve no 4G.
+async function shrink(file) {
+  const img = await new Promise((ok, err) => { const i = new Image(); i.onload = () => ok(i); i.onerror = err; i.src = URL.createObjectURL(file); });
+  const k = Math.min(1, 1024 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  URL.revokeObjectURL(img.src);
+  return c.toDataURL('image/jpeg', 0.82);
+}
+
+export function MealPhoto({ slot = 'Almoço' }) {
+  const nav = useNav();
+  const { act, profile, showToast } = useStore();
+  const [img, setImg] = useState(null);
+  const [state, setState] = useState('idle'); // idle | busy | done | error
+  const [res, setRes] = useState(null);
+  const [items, setItems] = useState([]);
+  const [err, setErr] = useState('');
+  const fileRef = useRef(null);
+  const pick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setState('busy'); setErr('');
+    try {
+      const data = await shrink(file);
+      setImg(data);
+      const r = await live.post(`/profiles/${profile.id}/nutrition/photo`, { image: data.split(',')[1], media_type: 'image/jpeg' });
+      setRes(r); setItems(r.items.map((x, i) => ({ ...x, key: i, per: x.grams ? { kcal: x.kcal / x.grams, p: x.protein_g / x.grams, c: x.carbs_g / x.grams, g: x.fat_g / x.grams } : null })));
+      setState('done'); haptics.success();
+    } catch (e2) {
+      setErr(e2?.code === 'ai_disabled' ? 'A IA não está ligada no servidor.' : e2?.message || 'Não consegui analisar a foto. Tente de novo com mais luz.');
+      setState('error');
+    }
+  };
+  const setGrams = (key, g) => setItems((l) => l.map((x) => (x.key === key ? { ...x, grams: Math.max(5, Math.min(1500, Math.round(g))) } : x)));
+  const val = (x, k) => (x.per ? x.per[k] * x.grams : 0);
+  const ok = items.filter((x) => x.matched);
+  const tot = ok.reduce((a, x) => ({ kcal: a.kcal + val(x, 'kcal'), p: a.p + val(x, 'p') }), { kcal: 0, p: 0 });
+  const save = () => {
+    ok.forEach((x) => act.addFood(slot, x.food_id, 1, undefined, { id: x.food_id, name: x.name, portion: `${x.grams} g`, kcal: val(x, 'kcal'), p: val(x, 'p'), c: val(x, 'c'), g: val(x, 'g') }, x.grams));
+    haptics.success();
+    showToast(`${ok.length} ${ok.length === 1 ? 'item registrado' : 'itens registrados'} no ${slot.toLowerCase()}`, { icon: 'check' });
+    nav.pop(); nav.pop();
+  };
+  return (
+    <Screen title="Foto do prato" backLabel={slot}
+      footer={state === 'done' && ok.length > 0 ? <Btn full icon="check" sub={`${fmt(tot.kcal)} kcal · ${fmt(tot.p)} g de proteína`} onClick={save}>Registrar no {slot.toLowerCase()}</Btn> : null}>
+      <div className="pad col gap-m">
+        <label className="card col center gap-s" style={{ padding: img ? 0 : '2rem 1rem', overflow: 'hidden', cursor: 'pointer' }}>
+          <input ref={fileRef} type="file" accept="image/*" capture="environment" onChange={pick} style={{ display: 'none' }} />
+          {img ? <img src={img} alt="Foto do prato" style={{ width: '100%', maxHeight: 260, objectFit: 'cover', display: 'block' }} />
+            : (<><Icon name="camera" size={32} className="acc-t" /><span className="t-h3">Tirar foto ou escolher da galeria</span><span className="t-cap" style={{ textAlign: 'center' }}>Foto de cima, com o prato inteiro e boa luz. Talheres ajudam a estimar o tamanho.</span></>)}
+        </label>
+        {state === 'busy' && <div className="row gap-s t-sub"><span className="spinner" /> Analisando o prato…</div>}
+        {state === 'error' && <div className="card t-sub">{err}</div>}
+        {state === 'done' && (
+          <>
+            <p className="t-cap" style={{ margin: 0 }}>
+              {items.length ? `Confira os pesos (confiança ${res.confidence}). As calorias vêm da Tabela TACO; o peso é estimativa da IA.` : res.note || 'Não encontrei comida na foto.'}
+            </p>
+            <div className="list">
+              {items.map((x) => (
+                <div key={x.key} className="list-row no-icon col" style={{ alignItems: 'stretch', gap: '.5rem' }}>
+                  <span className="row between" style={{ gap: '.5rem' }}>
+                    <span className="col" style={{ gap: 2, minWidth: 0 }}>
+                      <span className="t-body" style={{ fontWeight: 600 }}>{x.name}</span>
+                      {x.matched ? <span className="t-cap tnum">{fmt(val(x, 'kcal'))} kcal · {fmt(val(x, 'p'))} g prot.</span>
+                        : <Tap className="t-cap acc-t" onClick={() => nav.push('meal-add', { slot, query: x.seen })}>Não achei na tabela · buscar "{x.seen}"</Tap>}
+                    </span>
+                    <Tap aria-label={`Tirar ${x.name}`} className="nav-btn icon-only" onClick={() => setItems((l) => l.filter((y) => y.key !== x.key))}><Icon name="x" size={16} /></Tap>
+                  </span>
+                  {x.matched && <Stepper value={x.grams} min={5} max={1500} step={10} onChange={(g) => setGrams(x.key, g)} format={(v) => `${v} g`} label={`Peso de ${x.name}`} />}
+                </div>
+              ))}
+            </div>
+            <Btn kind="secondary" full onClick={() => fileRef.current?.click()}>Tirar outra foto</Btn>
+          </>
+        )}
       </div>
     </Screen>
   );

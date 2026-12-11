@@ -36,6 +36,9 @@ export interface AIProvider {
   note(prompt: string): Promise<string | null>;
   // passo a passo de um exercício do catálogo (null = sem IA)
   exerciseGuide(ex: GuideInput): Promise<unknown | null>;
+  // foto do prato → alimentos e gramas estimados (null = sem IA)
+  mealPhoto(img: MealPhotoInput): Promise<unknown | null>;
 }
 
+export type MealPhotoInput = { base64: string; mediaType: 'image/jpeg' | 'image/png' | 'image/webp'; hint?: string };
 export type GuideInput = { name: string; name_en: string | null; muscle: string; equipment: string; category: string };

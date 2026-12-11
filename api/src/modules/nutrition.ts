@@ -2,7 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { dietName } from '../seed/data/diet.js';
-import { and, asc, eq, gte, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, ilike, lte, sql, type SQL } from 'drizzle-orm';
+import { ai } from '../ai/index.js';
+import { normalize } from '../lib/text.js';
 import { db } from '../db/client.js';
 import { coachNotes, foods, nutritionEntries, nutritionGoals } from '../db/schema.js';
 import { authenticate, profileAccess } from '../plugins/auth.js';
@@ -27,9 +29,52 @@ const entryBody = z.object({
   portion_g: z.number().min(1).max(3000).optional(),
 });
 
+// Foto do prato: o que a IA viu vira alimento da base (TACO + extras) pelo nome; as calorias vêm da base,
+// não da IA. Se não achar, devolve a estimativa da IA para a pessoa procurar o alimento.
+const STOP = new Set(['de', 'da', 'do', 'com', 'em', 'e', 'a', 'o', 'ao', 'na', 'no', 'tipo', 'porcao', 'pedaco', 'fatia']);
+export async function matchFood(name: string) {
+  const toks = normalize(name).split(' ').filter((t) => t.length > 1 && !STOP.has(t));
+  // tira palavras do fim até sobrar o essencial; com 3+ palavras, pelo menos 2 precisam bater (evita "molho" virar qualquer molho)
+  for (let n = toks.length; n >= (toks.length >= 3 ? 2 : 1); n--) {
+    const where: SQL[] = toks.slice(0, n).map((t) => ilike(foods.search, `%${t}%`));
+    const [f] = await db.select().from(foods).where(and(...where)).orderBy(desc(foods.popular), asc(sql`length(${foods.name})`)).limit(1);
+    if (f) return f;
+  }
+  return null;
+}
+
 export async function nutritionRoutes(app: FastifyInstance) {
   const r = app.withTypeProvider<ZodTypeProvider>();
   r.addHook('preHandler', authenticate);
+
+  r.post('/profiles/:id/nutrition/photo', {
+    bodyLimit: 8 * 1024 * 1024,
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    schema: {
+      tags: ['alimentação'], params: z.object({ id: uuid }),
+      body: z.object({ image: z.string().min(100).max(7_500_000), media_type: z.enum(['image/jpeg', 'image/png', 'image/webp']).default('image/jpeg'), hint: z.string().max(200).optional() }),
+    },
+  }, async (req) => {
+    await profileAccess(req, req.params.id);
+    const provider = ai();
+    if (provider.name === 'none') throw badRequest('ai_disabled', 'A análise de foto precisa da IA ligada');
+    let raw: any;
+    try { raw = await provider.mealPhoto({ base64: req.body.image.replace(/^data:[^,]+,/, ''), mediaType: req.body.media_type, hint: req.body.hint }); }
+    catch (e) { req.log.warn({ err: e }, 'foto do prato falhou'); throw badRequest('photo_failed', 'Não consegui analisar a foto. Tente de novo com mais luz.'); }
+    const list = Array.isArray(raw?.items) ? raw.items.slice(0, 12) : [];
+    const items = [];
+    for (const it of list) {
+      const grams = Math.max(1, Math.min(1500, Math.round(Number(it?.grams) || 0)));
+      const name = String(it?.name ?? '').slice(0, 80);
+      if (!name || !grams) continue;
+      const f = await matchFood(name);
+      const k = grams / 100;
+      items.push(f
+        ? { seen: name, food_id: f.id, name: dietName(f.id, f.name), grams, kcal: Math.round(f.kcal100 * k), protein_g: +(f.protein100 * k).toFixed(1), carbs_g: +(f.carbs100 * k).toFixed(1), fat_g: +(f.fat100 * k).toFixed(1), matched: true }
+        : { seen: name, food_id: null, name, grams, kcal: Math.round(Number(it?.kcal) || 0), protein_g: Number(it?.protein_g) || 0, carbs_g: Number(it?.carbs_g) || 0, fat_g: Number(it?.fat_g) || 0, matched: false });
+    }
+    return { items, confidence: ['alta', 'media', 'baixa'].includes(raw?.confidence) ? raw.confidence : 'media', note: typeof raw?.note === 'string' ? raw.note.slice(0, 160) : null };
+  });
 
   r.get('/profiles/:id/nutrition/days/:date', { schema: { tags: ['alimentação'], params: z.object({ id: uuid, date }) } }, async (req) => {
     const { profile } = await profileAccess(req, req.params.id);
