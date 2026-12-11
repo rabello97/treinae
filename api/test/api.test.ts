@@ -193,6 +193,19 @@ describe('plano', () => {
 });
 
 describe('treino offline, recordes e progressão', () => {
+  it('rotação: treinar outro treino no lugar do previsto reorganiza a fila', async () => {
+    const { c, profileId, plan } = await onboarded();
+    const byCode = Object.fromEntries(plan.workouts.map((w: any) => [w.code, w]));
+    const codes = plan.workouts.map((w: any) => w.code);
+    expect(codes.length).toBeGreaterThanOrEqual(3);
+    await doWorkout(c, profileId, byCode[codes[0]], { startedMsAgo: 3 * 86400_000 });
+    await doWorkout(c, profileId, byCode[codes[1]], { startedMsAgo: 2 * 86400_000 });
+    // o previsto agora era o 3º; a pessoa repetiu o 2º
+    await doWorkout(c, profileId, byCode[codes[1]], { startedMsAgo: 1 * 86400_000 });
+    const t = (await c.get(`/profiles/${profileId}/today`)).body;
+    expect((t.today_workout ?? t.next_workout).code).toBe(codes[2]);
+  });
+
   it('cancelar treino em andamento apaga a sessão; concluído não', async () => {
     const { c, profileId, plan } = await onboarded();
     const w = plan.workouts[0];

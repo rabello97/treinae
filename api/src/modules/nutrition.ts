@@ -15,8 +15,9 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const MEALS = ['cafe', 'almoco', 'lanche', 'jantar'] as const;
 
 async function goalOf(profileId: string) {
-  let [g] = await db.select().from(nutritionGoals).where(eq(nutritionGoals.profileId, profileId));
-  if (!g) { await refreshAutoGoal(profileId); [g] = await db.select().from(nutritionGoals).where(eq(nutritionGoals.profileId, profileId)); }
+  // meta automática é recalculada sempre (peso novo, regra nova); a manual fica como a pessoa pôs
+  await refreshAutoGoal(profileId);
+  const [g] = await db.select().from(nutritionGoals).where(eq(nutritionGoals.profileId, profileId));
   return { kcal: g.kcal, protein_g: g.proteinG, carbs_g: g.carbsG, fat_g: g.fatG, source: g.source };
 }
 

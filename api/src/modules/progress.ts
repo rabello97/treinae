@@ -15,13 +15,24 @@ const uuid = z.string().uuid();
 const WD = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 // Próximo treino da rotação A→B→C→D depois do último feito.
+// Próximo treino = o que está há mais tempo sem ser feito (nunca feito vem primeiro, na ordem do plano).
+// Se hoje era C e a pessoa fez B, o C continua sendo o próximo: a rotação se reorganiza sozinha
+// e nenhum grupo muscular fica para trás.
+export async function workoutQueue(p: ProfileRow, codes: string[]) {
+  if (!codes.length) return [];
+  const rows = await db.select({ code: sessions.workoutCode, at: sql<Date>`max(${sessions.startedAt})` }).from(sessions)
+    .where(and(eq(sessions.profileId, p.id), inArray(sessions.status, ['done', 'incomplete']), sql`${sessions.workoutCode} is not null`))
+    .groupBy(sessions.workoutCode);
+  const last = new Map(rows.filter((r) => codes.includes(r.code!)).map((r) => [r.code!, new Date(r.at).getTime()]));
+  const recent = [...last].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const start = recent ? codes.indexOf(recent) : -1;
+  // nunca feitos, na ordem do plano a partir do último feito; depois os feitos, do mais antigo ao mais recente
+  const never = Array.from({ length: codes.length }, (_, k) => codes[(start + 1 + k) % codes.length]).filter((c) => !last.has(c));
+  const done = codes.filter((c) => last.has(c)).sort((a, b) => last.get(a)! - last.get(b)!);
+  return [...never, ...done];
+}
 export async function nextWorkoutCode(p: ProfileRow, codes: string[]) {
-  if (!codes.length) return null;
-  const [last] = await db.select({ code: sessions.workoutCode }).from(sessions)
-    .where(and(eq(sessions.profileId, p.id), eq(sessions.status, 'done'), sql`${sessions.workoutCode} is not null`)).orderBy(desc(sessions.startedAt)).limit(1);
-  if (!last?.code) return codes[0];
-  const i = codes.indexOf(last.code);
-  return codes[(i + 1) % codes.length];
+  return (await workoutQueue(p, codes))[0] ?? null;
 }
 
 // Nota do personal: gerada uma vez por dia e guardada. Sem IA, usa regras.
@@ -66,7 +77,8 @@ export async function progressRoutes(app: FastifyInstance) {
     if (plan) {
       const view = await planView(p.id, plan.id);
       const codes = view.workouts.map((w) => w.code);
-      const code = await nextWorkoutCode(p, codes);
+      const queue = await workoutQueue(p, codes);
+      const code = queue[0];
       const isTrainingDay = p.trainingWeekdays.includes(weekday(today)) && !trained.has(today);
       const w = view.workouts.find((x) => x.code === code);
       if (w) {
@@ -78,7 +90,7 @@ export async function progressRoutes(app: FastifyInstance) {
         for (let i = 1; i <= 7; i++) {
           const d = addDays(today, i);
           if (p.trainingWeekdays.includes(weekday(d))) {
-            const nextCode = isTrainingDay ? codes[(codes.indexOf(w.code) + 1) % codes.length] : w.code;
+            const nextCode = isTrainingDay ? (queue[1] ?? w.code) : w.code;
             next = { date: d, weekday: WD[weekday(d)], code: nextCode, name: view.workouts.find((x) => x.code === nextCode)?.name ?? null };
             break;
           }

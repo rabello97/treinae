@@ -233,6 +233,15 @@ export function MealPlan() {
         </div>
       )}
 
+      {LIVE && plan.goal_changed && (
+        <div className="section" style={{ marginTop: '.75rem' }}>
+          <Tap className="card row" soft style={{ width: '100%', textAlign: 'left', boxShadow: 'inset 0 0 0 1.5px var(--acc-line)' }} disabled={busy}
+            onClick={() => regenerate(shared.length ? { with: shared.map((x) => x.profile_id) } : {}, 'Cardápio refeito com a meta nova')}>
+            <span className="ai-badge"><Icon name="refresh" size={18} /></span>
+            <span className="grow col" style={{ gap: 2 }}><span className="t-h3">{busy ? 'Refazendo…' : `Sua meta agora é ${fmt(plan.current_goal.kcal)} kcal`}</span><span className="t-cap">Este cardápio foi montado para {fmt(plan.goal.kcal)} kcal. Toque para refazer a semana{shared.length ? ' da casa' : ''} na meta nova.</span></span>
+          </Tap>
+        </div>
+      )}
       <div className="section" style={{ marginTop: '.75rem' }}>
         <div className="card">
           {shared.length > 0 && <span className="t-over acc-t" style={{ display: 'block', marginBottom: '.375rem' }}>Comida da casa · com {shared.map((x) => x.name).join(', ')} · porção de {profile.name}</span>}
@@ -287,7 +296,7 @@ export function MealPlan() {
       <div className="section col gap-s">
         <Btn kind="secondary" full icon="refresh" disabled={busy} onClick={() => { haptics.tap(); regenerate({ vary: true, ...(shared.length ? { with: shared.map((x) => x.profile_id) } : {}) }); }}>{busy ? 'Montando…' : week ? 'Outra semana' : 'Outra combinação'}</Btn>
         <Btn kind="ghost" full onClick={() => nav.push('diet-interview')}>Refazer a entrevista</Btn>
-        <p className="t-cap" style={{ margin: '.5rem .25rem 0' }}>Toque num alimento para trocar por outro equivalente{shared.length ? ' (a troca vale para todos da casa)' : ''}. Valores da Tabela TACO. Para uma dieta individual, principalmente com alguma condição de saúde, procure um nutricionista.</p>
+        <p className="t-cap" style={{ margin: '.5rem .25rem 0' }}>Toque num alimento para trocar ou tirar{shared.length ? ' (vale para todos da casa)' : ''}; o resto do dia se ajusta para fechar a meta. Valores da Tabela TACO. Para uma dieta individual, principalmente com alguma condição de saúde, procure um nutricionista.</p>
       </div>
     </Screen>
   );
@@ -371,11 +380,20 @@ export function MealSwapSheet({ entryKey, itemId, day }) {
     nav.closeSheet();
     showToast(`Trocado por ${shortFood(alt.name)}`, { icon: 'swap' });
   };
+  const remove = async () => {
+    haptics.tap();
+    if (!LIVE) { showToast('No modo demonstração o cardápio é fixo.', { icon: 'info' }); return; }
+    try { const v = await live.del(`/profiles/${profile.id}/meal-plan/items/${itemId}`); prime(base, undefined); prime(path, v); }
+    catch (e) { showToast(e?.code === 'last_item' ? 'A refeição precisa de pelo menos um alimento.' : 'Sem conexão. Tente de novo.', { icon: 'alert' }); return; }
+    nav.closeSheet();
+    showToast(`${shortFood(item?.name || 'Alimento')} saiu do cardápio; o resto do dia foi ajustado`, { icon: 'trash' });
+  };
   return (
     <Sheet entryKey={entryKey} snaps={[0.66, 0.94]} title={item ? `Trocar ${shortFood(item.name).toLowerCase()}` : 'Trocar'} sub={item ? (item.role.startsWith('proteina') ? 'Com a mesma proteína, mais ou menos' : 'Com as mesmas calorias, mais ou menos') : ''}>
       <div className="col gap-s mt-s" style={{ paddingBottom: '2rem' }}>
         {!list && <><Sk h={64} r={16} /><Sk h={64} r={16} /><Sk h={64} r={16} /></>}
         {list?.length === 0 && <p className="t-sub">Não achei outra opção que combine com suas restrições.</p>}
+        {item && <Btn kind="danger" full icon="trash" onClick={remove}>Tirar {shortFood(item.name).toLowerCase()} do cardápio</Btn>}
         {list?.map((alt, k) => (
           <motion.div key={alt.food_id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ ...springOr(SPRING.default), delay: k * 0.03 }}>
             <Tap className="card row" style={{ width: '100%', textAlign: 'left', background: 'var(--s1)' }} onClick={() => pick(alt)}>

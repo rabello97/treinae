@@ -69,9 +69,9 @@ describe('regras', () => {
 
   it('meta calórica (Mifflin-St Jeor)', () => {
     const g = kcalGoal({ sex: 'M', weightKg: 78, heightCm: 175, birthDate: '1994-05-10', daysPerWeek: 4, goal: 'hipertrofia' }, '2026-11-03');
-    // TMB = 780 + 1093.75 − 160 + 5 = 1718.75 × 1,55 × 1,1 = 2930
-    expect(g.kcal).toBe(2930);
-    expect(g.proteinG).toBe(156);
+    // TMB = 780 + 1093.75 − 160 + 5 = 1718.75 × 1,42 × 1,1 = 2680
+    expect(g.kcal).toBe(2680);
+    expect(g.proteinG).toBe(153); // 2 g/kg do peso de referência (IMC 25 = 76,6 kg)
     const n = kcalGoal({ sex: 'nao_informado', weightKg: 70, heightCm: 170, birthDate: null, daysPerWeek: 2, goal: 'emagrecimento' }, '2026-11-03');
     expect(n.kcal).toBeGreaterThan(1300);
   });

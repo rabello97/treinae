@@ -15,8 +15,8 @@ const f = (id: string, role: DietRole, unit: [string, number], range: [number, n
 // flags: v = vegetariano, V = vegano, L = tem lactose, G = tem glúten, r = prático
 export const DIET_FOODS: DietFood[] = [
   // café da manhã: carboidrato
-  f('pao', 'carbo_cafe', ['pão francês', 50], [50, 200], 25, 'vVGr', 1, 'Pães e cereais'),
-  f('taco-52', 'carbo_cafe', ['fatia de pão integral', 25], [50, 125], 25, 'vVGr', 2, 'Pães e cereais'),
+  f('pao', 'carbo_cafe', ['pão francês', 50], [25, 200], 25, 'vVGr', 1, 'Pães e cereais'),
+  f('taco-52', 'carbo_cafe', ['fatia de pão integral', 25], [25, 125], 25, 'vVGr', 2, 'Pães e cereais'),
   f('taco-533', 'carbo_cafe', ['pedaço de cuscuz', 70], [70, 350], 35, 'vV', 1, 'Pães e cereais'),
   f('taco-551', 'carbo_cafe', ['tapioca', 50], [50, 200], 25, 'vL', 2, 'Pães e cereais'),
   f('aveia', 'carbo_cafe', ['colher de sopa de aveia', 10], [20, 80], 10, 'vVr', 1, 'Pães e cereais'),
@@ -37,15 +37,15 @@ export const DIET_FOODS: DietFood[] = [
   f('cafe', 'bebida', ['xícara de café com leite', 200], [200, 200], 200, 'vLr', 1, 'Leite e iogurte'),
   f('cafe-preto', 'bebida', ['xícara de café', 100], [100, 100], 100, 'vVr', 1, 'Leite e iogurte'),
   // almoço/jantar: carboidrato
-  f('arroz', 'carbo', ['colher de servir de arroz', 45], [90, 450], 45, 'vV', 1, 'Arroz, massas e raízes'),
-  f('taco-1', 'carbo', ['colher de servir de arroz integral', 45], [90, 450], 45, 'vV', 1, 'Arroz, massas e raízes'),
-  f('macarrao', 'carbo', ['pegador de macarrão', 110], [110, 440], 55, 'vVG', 1, 'Arroz, massas e raízes'),
+  f('arroz', 'carbo', ['colher de servir de arroz', 45], [45, 450], 45, 'vV', 1, 'Arroz, massas e raízes'),
+  f('taco-1', 'carbo', ['colher de servir de arroz integral', 45], [45, 450], 45, 'vV', 1, 'Arroz, massas e raízes'),
+  f('macarrao', 'carbo', ['pegador de macarrão', 110], [55, 440], 55, 'vVG', 1, 'Arroz, massas e raízes'),
   f('batata-doce', 'carbo', ['batata-doce média', 150], [75, 450], 75, 'vV', 1, 'Arroz, massas e raízes'),
-  f('taco-91', 'carbo', ['batata inglesa média', 140], [140, 560], 70, 'vV', 1, 'Arroz, massas e raízes'),
-  f('taco-129', 'carbo', ['pedaço de mandioca', 100], [100, 400], 50, 'vV', 1, 'Arroz, massas e raízes'),
+  f('taco-91', 'carbo', ['batata inglesa média', 140], [70, 560], 70, 'vV', 1, 'Arroz, massas e raízes'),
+  f('taco-129', 'carbo', ['pedaço de mandioca', 100], [50, 400], 50, 'vV', 1, 'Arroz, massas e raízes'),
   // leguminosas
-  f('feijao', 'leguminosa', ['concha de feijão', 86], [86, 258], 43, 'vV', 1, 'Feijão e grãos'),
-  f('taco-567', 'leguminosa', ['concha de feijão preto', 86], [86, 258], 43, 'vV', 1, 'Feijão e grãos'),
+  f('feijao', 'leguminosa', ['concha de feijão', 86], [43, 258], 43, 'vV', 1, 'Feijão e grãos'),
+  f('taco-567', 'leguminosa', ['concha de feijão preto', 86], [43, 258], 43, 'vV', 1, 'Feijão e grãos'),
   f('taco-577', 'leguminosa', ['concha de lentilha', 90], [90, 270], 45, 'vV', 2, 'Feijão e grãos'),
   // proteína do almoço/jantar
   f('frango', 'proteina', ['filé de frango', 120], [80, 240], 20, '', 1, 'Carnes, peixes e ovos'),
@@ -55,7 +55,7 @@ export const DIET_FOODS: DietFood[] = [
   f('taco-304', 'proteina', ['filé de peixe', 120], [100, 240], 20, '', 3, 'Carnes, peixes e ovos'),
   f('taco-277', 'proteina', ['lata de atum', 120], [60, 180], 60, 'r', 2, 'Carnes, peixes e ovos'),
   f('taco-319', 'proteina', ['lata de sardinha', 84], [84, 168], 42, 'r', 1, 'Carnes, peixes e ovos'),
-  f('taco-490', 'proteina', ['ovo frito', 50], [100, 200], 50, 'v', 1, 'Carnes, peixes e ovos'),
+  f('taco-490', 'proteina', ['ovo frito', 50], [50, 200], 50, 'v', 1, 'Carnes, peixes e ovos'),
   f('taco-584', 'proteina', ['porção de tofu', 100], [100, 250], 50, 'vV', 3, 'Carnes, peixes e ovos'),
   // legumes e verduras
   f('salada', 'vegetal', ['prato de salada verde', 80], [80, 80], 80, 'vVr', 1, 'Legumes e verduras'),

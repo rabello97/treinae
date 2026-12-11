@@ -188,7 +188,8 @@ export function generateWeek(goal: Goal, prefs: Prefs, nutrients: Map<string, Nu
   return Array.from({ length: 7 }, (_, d) => {
     const daily = generateMealPlan(goal, prefs, nutrients, base + d);
     const main = generateMealPlan(goal, prefs, nutrients, base + mainSeed(prefs.routine, d));
-    return { day: d, meals: daily.meals.map((m) => (MAIN.has(m.key) ? main.meals.find((x) => x.key === m.key) ?? m : m)) };
+    const meals = daily.meals.map((m) => (MAIN.has(m.key) ? main.meals.find((x) => x.key === m.key) ?? m : m));
+    return { day: d, meals: balanceDay(meals, goal, nutrients) };
   });
 }
 
@@ -197,7 +198,7 @@ export function weekFromPicks(goal: Goal, prefs: Prefs, nutrients: Map<string, N
   return week.map((d) => {
     const picks: Picks = Object.fromEntries(d.meals.map((m) => [m.key, m.items.map((i) => ({ role: i.role, food_id: i.food_id }))]));
     const out = generateMealPlan(goal, prefs, nutrients, 0, picks);
-    return { day: d.day, meals: out.meals };
+    return { day: d.day, meals: balanceDay(out.meals, goal, nutrients) };
   });
 }
 
@@ -227,3 +228,60 @@ export const buyNote = (foodId: string) => (RAW[foodId] ? 'peso cru' : null);
 export const shoppingSkip = (foodId: string) => SKIP.has(foodId);
 // nome de compra: "Arroz branco", não "Arroz branco cozido"
 export const buyName = (name: string) => name.replace(/\s+(cozid[oa]s?|grelhad[oa]s?)\b/gi, '').replace(/\s{2,}/g, ' ').trim();
+
+// ---------------- Ajuste fino do dia ----------------
+// Cada refeição sai perto da sua fatia da meta, mas a soma do dia pode escapar (ovos de 50 em 50 g,
+// arroz de concha em concha…). Aqui o dia inteiro é ajustado passo a passo, sempre dentro das
+// porções possíveis de cada alimento, para fechar calorias e proteína e não estourar gordura.
+type DayMeal = { key: string; items: PlanItem[] };
+const MEAL_SHARE = (keys: string[]) => {
+  const split = SPLITS[Math.min(6, Math.max(3, keys.length))] ?? SPLITS[4];
+  const share = new Map(split.map(([k, v]) => [k, v]));
+  const tot = keys.reduce((a, k) => a + (share.get(k) ?? 0.15), 0);
+  return new Map(keys.map((k) => [k, (share.get(k) ?? 0.15) / tot]));
+};
+
+export function dayTotals(meals: DayMeal[]) {
+  const all = meals.flatMap((m) => m.items);
+  return { kcal: sum(all, 'kcal'), protein_g: sum(all, 'protein_g'), carbs_g: sum(all, 'carbs_g'), fat_g: sum(all, 'fat_g') };
+}
+
+export function balanceDay(meals: DayMeal[], goal: Goal, nutrients: Map<string, Nutrients>) {
+  const out = meals.map((m) => ({ key: m.key, items: m.items.map((i) => ({ ...i })) }));
+  const share = MEAL_SHARE(out.map((m) => m.key));
+  const score = () => {
+    const t = dayTotals(out);
+    const dk = (t.kcal - goal.kcal) / goal.kcal;
+    const pu = Math.max(0, goal.proteinG - t.protein_g) / goal.proteinG;
+    const po = Math.max(0, t.protein_g - goal.proteinG * 1.15) / goal.proteinG;
+    const df = (t.fat_g - goal.fatG) / goal.fatG;
+    const dc = (t.carbs_g - goal.carbsG) / goal.carbsG;
+    let meal = 0;
+    for (const m of out) { const target = goal.kcal * (share.get(m.key) ?? 0.25); meal += ((sum(m.items, 'kcal') - target) / target) ** 2; }
+    return 6 * dk * dk + 10 * pu * pu + po * po + 3 * Math.max(0, df) ** 2 + 0.6 * Math.min(0, df) ** 2 + 1.2 * dc * dc + (0.6 * meal) / out.length;
+  };
+  let best = score();
+  for (let guard = 0; guard < 400; guard++) {
+    let move: { mi: number; ii: number; g: number; s: number } | null = null;
+    out.forEach((m, mi) => m.items.forEach((it, ii) => {
+      const f = dietFood(it.food_id, it.role);
+      const n = nutrients.get(it.food_id);
+      if (!f || !n || f.min >= f.max) return;
+      for (const dir of [-1, 1]) {
+        const g = it.grams + dir * f.step;
+        if (g < f.min - 1e-6 || g > f.max + 1e-6) continue;
+        const prev = m.items[ii];
+        m.items[ii] = itemFor(m.key, it.role, f, g, n);
+        const s = score();
+        m.items[ii] = prev;
+        if (s < best - 1e-7 && (!move || s < move.s)) move = { mi, ii, g, s };
+      }
+    }));
+    if (!move) break;
+    const { mi, ii, g, s } = move as { mi: number; ii: number; g: number; s: number };
+    const it = out[mi].items[ii];
+    out[mi].items[ii] = itemFor(out[mi].key, it.role, dietFood(it.food_id, it.role)!, g, nutrients.get(it.food_id)!);
+    best = s;
+  }
+  return out;
+}

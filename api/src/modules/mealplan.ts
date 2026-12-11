@@ -7,7 +7,7 @@ import { foods, mealPlanItems, mealPlans, nutritionEntries, nutritionGoals, nutr
 import { authenticate, profileAccess } from '../plugins/auth.js';
 import { healthConsentGranted } from '../domain/stats.js';
 import { DIET_FOODS, ROLE_LABEL, dietName } from '../seed/data/diet.js';
-import { alternatives, buyLabel, buyName, buyNote, DIARY_MEAL, dietFood, generateWeek, itemFor, MEAL_LABEL, shoppingSkip, weekFromPicks, WEEKDAYS, type Nutrients, type PlanItem, type Prefs } from '../domain/mealplan.js';
+import { alternatives, balanceDay, buyLabel, buyName, buyNote, DIARY_MEAL, dietFood, generateWeek, itemFor, MEAL_LABEL, shoppingSkip, weekFromPicks, WEEKDAYS, type Nutrients, type PlanItem, type Prefs } from '../domain/mealplan.js';
 import { refreshAutoGoal } from './profiles.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { localDate } from '../lib/time.js';
@@ -52,6 +52,21 @@ async function groupPlans(plan: { id: string; groupId: string | null }) {
     .where(and(eq(mealPlans.groupId, plan.groupId), eq(mealPlans.status, 'active'), ne(mealPlans.id, plan.id)));
 }
 
+// Depois de trocar ou tirar um alimento, o dia é reajustado para continuar dentro da meta.
+async function rebalance(planId: string, day: number) {
+  const [plan] = await db.select().from(mealPlans).where(eq(mealPlans.id, planId));
+  const rows = await db.select().from(mealPlanItems).where(and(eq(mealPlanItems.mealPlanId, planId), eq(mealPlanItems.day, day))).orderBy(asc(mealPlanItems.mealPosition), asc(mealPlanItems.position));
+  if (!plan || !rows.length) return;
+  const { map } = await nutrientMap([...new Set(rows.map((r) => r.foodId))]);
+  const keys = [...new Set(rows.map((r) => r.meal))];
+  const meals = keys.map((k) => ({ key: k, items: rows.filter((r) => r.meal === k).map((r) => ({ ...itemFor(r.meal, r.role as PlanItem['role'], dietFood(r.foodId, r.role)!, r.grams, map.get(r.foodId)!), _id: r.id })) }));
+  const out = balanceDay(meals, { kcal: plan.kcal, proteinG: plan.proteinG, carbsG: plan.carbsG, fatG: plan.fatG }, map);
+  for (const [mi, m] of out.entries()) for (const [ii, it] of m.items.entries()) {
+    const orig = meals[mi].items[ii];
+    if (it.grams !== orig.grams) await db.update(mealPlanItems).set({ grams: it.grams }).where(eq(mealPlanItems.id, orig._id));
+  }
+}
+
 async function planView(planId: string, dayReq = 0) {
   const [plan] = await db.select().from(mealPlans).where(eq(mealPlans.id, planId));
   const day = clampDay(plan, dayReq);
@@ -70,7 +85,10 @@ async function planView(planId: string, dayReq = 0) {
   }
   meals.forEach((m) => { m.protein_g = Math.round(m.protein_g); });
   const shared = await groupPlans(plan);
+  const [cur] = await db.select().from(nutritionGoals).where(eq(nutritionGoals.profileId, plan.profileId));
   return {
+    // meta mudou desde que o cardápio foi montado (peso novo, regra nova): o app oferece refazer
+    goal_changed: !!cur && Math.abs(cur.kcal - plan.kcal) / plan.kcal > 0.03, current_goal: cur ? { kcal: cur.kcal, protein_g: cur.proteinG } : null,
     id: plan.id, created_at: plan.createdAt, days: plan.days, day, day_label: plan.days > 1 ? WEEKDAYS[day] : null,
     shared_with: shared.map((x) => ({ profile_id: x.profileId, name: x.name })),
     goal: { kcal: plan.kcal, protein_g: plan.proteinG, carbs_g: plan.carbsG, fat_g: plan.fatG },
@@ -117,8 +135,8 @@ export async function mealPlanRoutes(app: FastifyInstance) {
 
     // Gera (ou gera de novo, com outra combinação) o cardápio dentro da meta atual
     const goalOf = async (profileId: string) => {
-      let [goal] = await db.select().from(nutritionGoals).where(eq(nutritionGoals.profileId, profileId));
-      if (!goal) { await refreshAutoGoal(profileId); [goal] = await db.select().from(nutritionGoals).where(eq(nutritionGoals.profileId, profileId)); }
+      await refreshAutoGoal(profileId);
+      const [goal] = await db.select().from(nutritionGoals).where(eq(nutritionGoals.profileId, profileId));
       return goal;
     };
     const genBody = z.object({ vary: z.boolean().default(false), with: z.array(uuid).max(5).optional() }).default({ vary: false });
@@ -165,6 +183,7 @@ export async function mealPlanRoutes(app: FastifyInstance) {
       const { profile } = await profileAccess(req, req.params.id);
       const p = await currentPlan(profile.id);
       if (!p) throw notFound('no_meal_plan', 'Ainda não há cardápio');
+      await refreshAutoGoal(profile.id);
       return planView(p.id, req.query.day ?? todayIdx(profile.tz));
     });
 
@@ -230,7 +249,23 @@ export async function mealPlanRoutes(app: FastifyInstance) {
         const oc = itemFor(oi.meal, oi.role as PlanItem['role'], dietFood(oi.foodId, oi.role)!, oi.grams, map.get(oi.foodId)!);
         const oalt = alternatives(oc, { ...prefs, budget: 'livre' }, map).find((x) => x.food_id === alt.food_id);
         if (oalt) await db.update(mealPlanItems).set({ foodId: oalt.food_id, grams: oalt.grams }).where(eq(mealPlanItems.id, oi.id));
+        await rebalance(o.plan.id, it.day);
       }
+      await rebalance(plan.id, it.day);
+      return planView(plan.id, it.day);
+    });
+
+    // Tirar um alimento do cardápio (vale para a casa toda); o resto do dia se ajusta para fechar a meta
+    a.delete('/profiles/:id/meal-plan/items/:itemId', { schema: { tags: ['cardápio'], params: z.object({ id: uuid, itemId: uuid }) } }, async (req) => {
+      const { it, plan } = await itemAccess(req, req.params.id, req.params.itemId);
+      const left = await db.select({ id: mealPlanItems.id }).from(mealPlanItems).where(and(eq(mealPlanItems.mealPlanId, plan.id), eq(mealPlanItems.day, it.day), eq(mealPlanItems.meal, it.meal)));
+      if (left.length <= 1) throw badRequest('last_item', 'A refeição precisa de pelo menos um alimento');
+      await db.delete(mealPlanItems).where(eq(mealPlanItems.id, it.id));
+      for (const o of await groupPlans(plan)) {
+        await db.delete(mealPlanItems).where(and(eq(mealPlanItems.mealPlanId, o.plan.id), eq(mealPlanItems.day, it.day), eq(mealPlanItems.meal, it.meal), eq(mealPlanItems.position, it.position), eq(mealPlanItems.foodId, it.foodId)));
+        await rebalance(o.plan.id, it.day);
+      }
+      await rebalance(plan.id, it.day);
       return planView(plan.id, it.day);
     });
 

@@ -121,4 +121,33 @@ describe('cardápio', () => {
     const outro = await onboarded({ plan: false });
     expect((await c.post(`/profiles/${profileId}/meal-plan/generate`, { with: [outro.profileId] })).status).toBe(404);
   });
+
+  it('precisão: todo dia da semana fecha calorias e proteína, para os dois; tirar alimento reajusta o dia', async () => {
+    const { c, profileId } = await onboarded({ plan: false, anamnesis: { goal: 'emagrecimento', weight_kg: 94, height_cm: 178 } });
+    await c.put(`/profiles/${profileId}/nutrition/preferences`, { ...PREFS, likes: ['pao', 'taco-52', 'ovo', 'taco-490', 'taco-551', 'arroz', 'feijao', 'taco-567', 'frango', 'taco-398', 'carne', 'banana', 'taco-222', 'taco-235', 'salada', 'taco-91', 'batata-doce'], routine: 'marmita' });
+    const b = await c.post('/profiles', { name: 'Bruna', palette: 'orquidea', health_consent: true });
+    await c.put(`/profiles/${b.body.id}/anamnesis`, { ...ANAMNESIS, goal: 'emagrecimento', sex: 'F', height_cm: 163, weight_kg: 72 });
+    await c.post(`/profiles/${profileId}/meal-plan/generate`, { with: [b.body.id] });
+    for (const pid of [profileId, b.body.id]) {
+      for (let d = 0; d < 7; d++) {
+        const p = (await c.get(`/profiles/${pid}/meal-plan?day=${d}`)).body;
+        const dk = Math.abs(p.totals.kcal - p.goal.kcal) / p.goal.kcal;
+        expect(dk, `kcal dia ${d}`).toBeLessThan(0.05);
+        expect(p.totals.protein_g / p.goal.protein_g, `proteína dia ${d}`).toBeGreaterThan(0.93);
+        expect(p.totals.fat_g / p.goal.fat_g, `gordura dia ${d}`).toBeLessThan(1.2);
+      }
+    }
+    // meta de emagrecimento: abaixo do gasto e nunca abaixo do mínimo
+    const mine = (await c.get(`/profiles/${profileId}/meal-plan?day=0`)).body;
+    expect(mine.goal.kcal).toBeLessThan(2400);
+    expect(mine.goal.kcal).toBeGreaterThanOrEqual(1500);
+    // tirar a fruta do café: sai para os dois e o dia continua na meta
+    const cafe = mine.meals.find((m: any) => m.key === 'cafe');
+    const fruta = cafe.items.find((i: any) => i.role === 'fruta');
+    const after = (await c.del(`/profiles/${profileId}/meal-plan/items/${fruta.id}`)).body;
+    expect(after.meals.find((m: any) => m.key === 'cafe').items.some((i: any) => i.id === fruta.id)).toBe(false);
+    expect(Math.abs(after.totals.kcal - after.goal.kcal) / after.goal.kcal).toBeLessThan(0.05);
+    const hers = (await c.get(`/profiles/${b.body.id}/meal-plan?day=0`)).body;
+    expect(hers.meals.find((m: any) => m.key === 'cafe').items.some((i: any) => i.food_id === fruta.food_id && i.role === 'fruta')).toBe(false);
+  });
 });

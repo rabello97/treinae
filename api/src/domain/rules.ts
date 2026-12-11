@@ -201,14 +201,19 @@ export function kcalGoal(p: { sex?: string | null; weightKg?: number | null; hei
   // Mifflin-St Jeor. Sem sexo informado, usa a média das duas constantes (+5 e −161).
   const sexConst = p.sex === 'M' ? 5 : p.sex === 'F' ? -161 : -78;
   const bmr = 10 * weight + 6.25 * height - 5 * age + sexConst;
-  const activity = p.daysPerWeek <= 2 ? 1.375 : p.daysPerWeek === 3 ? 1.46 : 1.55;
+  // Fator de atividade conservador: rotina de escritório + treinos. Os fatores clássicos (1,55 para
+  // "moderadamente ativo") superestimam o gasto de quem passa o dia sentado e treina ~1 h.
+  const activity = p.daysPerWeek <= 2 ? 1.3 : p.daysPerWeek === 3 ? 1.375 : p.daysPerWeek <= 5 ? 1.42 : 1.5;
   let kcal = bmr * activity;
-  if (p.goal === 'emagrecimento') kcal *= 0.85;
+  // emagrecimento: déficit de 20% (~0,5–0,8 kg/semana), nunca abaixo do metabolismo basal nem do mínimo seguro
+  if (p.goal === 'emagrecimento') kcal = Math.max(kcal * 0.8, bmr, p.sex === 'F' ? 1300 : 1500);
   if (p.goal === 'hipertrofia') kcal *= 1.1;
   kcal = Math.round(kcal / 10) * 10;
-  const proteinPerKg = p.goal === 'hipertrofia' || p.goal === 'forca' ? 2.0 : 1.8;
-  const protein = Math.round(weight * proteinPerKg);
-  const fat = Math.round(weight * 0.9);
+  // proteína e gordura pelo peso de referência: acima do IMC 25 o excesso de peso não pede mais proteína
+  const refWeight = Math.min(weight, 25 * (height / 100) ** 2);
+  const proteinPerKg = p.goal === 'hipertrofia' || p.goal === 'forca' || p.goal === 'emagrecimento' ? 2.0 : 1.8;
+  const protein = Math.round(refWeight * proteinPerKg);
+  const fat = Math.round(refWeight * (p.goal === 'emagrecimento' ? 0.8 : 0.9));
   const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
   return { kcal, proteinG: protein, carbsG: carbs, fatG: fat };
 }
