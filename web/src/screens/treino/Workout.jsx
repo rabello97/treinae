@@ -60,9 +60,9 @@ export default function Workout({ id = 'A' }) {
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline', padding: '0 .25rem .5rem' }}>
           <span className="t-cap">Toque no círculo para marcar o que fez</span>
           {doneCount < w.exercises.length
-            ? <Tap className="t-cap acc-t" onClick={() => { haptics.success(); act.checkExercises(w.id, null, true); }}>Marcar todos</Tap>
-            : <Tap className="t-cap acc-t" onClick={() => act.checkExercises(w.id, null, false)}>Desmarcar</Tap>}
-          {inProgress && <Tap className="t-cap" style={{ marginLeft: '.75rem' }} onClick={manage}>Recomeçar / cancelar</Tap>}
+            ? <Tap className="t-cap acc-t" style={{ minHeight: 44, padding: '0 .25rem', display: 'inline-flex', alignItems: 'center' }} onClick={() => { haptics.success(); act.checkExercises(w.id, null, true); }}>Marcar todos</Tap>
+            : <Tap className="t-cap acc-t" style={{ minHeight: 44, padding: '0 .25rem', display: 'inline-flex', alignItems: 'center' }} onClick={() => act.checkExercises(w.id, null, false)}>Desmarcar</Tap>}
+          {inProgress && <Tap className="t-cap" style={{ marginLeft: '.75rem', minHeight: 44, display: 'inline-flex', alignItems: 'center' }} onClick={manage}>Recomeçar / cancelar</Tap>}
         </div>
         <div className="list">
           {w.exercises.map((e, i) => {

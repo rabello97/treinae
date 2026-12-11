@@ -37,6 +37,8 @@ export default function Progresso() {
       {empty ? (
         <div className="section">
           <div className="card"><Empty icon="chart" title="Seu progresso aparece aqui" text="Depois do primeiro treino você vê cargas, recordes e os músculos que mais trabalhou." action={<Btn size="sm" onClick={() => nav.setTab('hoje')}>Ir para o treino de hoje</Btn>} /></div>
+          {/* peso e medidas não dependem de treino: quem quer emagrecer começa por aqui */}
+          <div style={{ marginTop: '1rem' }}><MeasuresCard /></div>
         </div>
       ) : (
         <>
