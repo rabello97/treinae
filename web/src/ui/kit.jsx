@@ -354,10 +354,17 @@ export function DialogHost() {
       <motion.div className="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} onClick={() => nav._closeDialog(false)} />
       <motion.div className="alert" initial={{ scale: 1.12, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={springOr(SPRING.snappy)}>
         <div className="alert-body"><h3 id="alert-t">{d.title}</h3>{d.message && <p>{d.message}</p>}</div>
-        <div className="alert-actions">
+        {d.actions ? (
+          <div className="alert-actions col">
+            {d.actions.map((a) => (
+              <button key={a.value} className={a.destructive ? 'destructive' : a.bold ? 'bold' : ''} onClick={() => { if (a.destructive) haptics.warning(); nav._closeDialog(a.value); }}>{a.label}</button>
+            ))}
+            <button className="bold" onClick={() => nav._closeDialog(false)}>{d.cancel || 'Voltar'}</button>
+          </div>
+        ) : <div className="alert-actions">
           <button className={d.destructive ? 'bold' : ''} onClick={() => nav._closeDialog(false)}>{d.cancel || 'Cancelar'}</button>
           <button className={d.destructive ? 'destructive' : 'bold'} onClick={() => { if (d.destructive) haptics.warning(); nav._closeDialog(true); }}>{d.confirm || 'Confirmar'}</button>
-        </div>
+        </div>}
       </motion.div>
     </div>
   );

@@ -193,6 +193,21 @@ describe('plano', () => {
 });
 
 describe('treino offline, recordes e progressão', () => {
+  it('cancelar treino em andamento apaga a sessão; concluído não', async () => {
+    const { c, profileId, plan } = await onboarded();
+    const w = plan.workouts[0];
+    const sid = randomUUID();
+    await c.put(`/profiles/${profileId}/sessions/${sid}`, { plan_workout_id: w.id, started_at: iso(600_000) });
+    await c.put(`/sessions/${sid}/sets/${randomUUID()}`, { exercise_id: w.exercises[0].exercise_id, order: 0, set_index: 0, kg: 20, reps: 10, done_at: iso(300_000) });
+    const outro = await client();
+    expect((await outro.del(`/sessions/${sid}`)).status).toBe(404);
+    expect((await c.del(`/sessions/${sid}`)).status).toBe(204);
+    expect((await c.get(`/sessions/${sid}`)).status).toBe(404);
+    expect((await c.del(`/sessions/${sid}`)).status).toBe(204); // reenvio da fila
+    const { sid: done } = await doWorkout(c, profileId, w);
+    expect((await c.del(`/sessions/${done}`)).body.error).toBe('session_finished');
+  });
+
   it('sessão e séries idempotentes, último valor vence por done_at', async () => {
     const { c, profileId, plan } = await onboarded();
     const w = plan.workouts[0];

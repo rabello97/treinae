@@ -410,6 +410,9 @@ textarea.input { height: 6rem; padding: .875rem 1rem; resize: none; line-height:
 .alert-actions button + button { border-left: 1px solid var(--line); }
 .alert-actions button.bold { font-weight: 650; }
 .alert-actions button.destructive { color: var(--danger); }
+.alert-actions.col { flex-direction: column; }
+.alert-actions.col button { flex: none; min-height: 2.875rem; padding: .5rem 1rem; }
+.alert-actions.col button + button { border-left: 0; border-top: 1px solid var(--line); }
 
 /* Toast */
 .toast-wrap { position: absolute; left: 0; right: 0; top: calc(var(--sat) + .5rem); z-index: 400; display: flex; justify-content: center; pointer-events: none; padding: 0 1rem; }

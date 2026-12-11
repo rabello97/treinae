@@ -28,7 +28,7 @@ export { LIVE, REVIEW };
 const makeWorkout = (plan, planId) => {
   const w = plan.find((x) => x.id === planId);
   return {
-    planId, pwId: w.pwId ?? null, sessionId: live.uuid(), cur: 0, startedAt: Date.now(), minimized: false, swaps: {}, extraKg: 0,
+    planId, pwId: w.pwId ?? null, sessionId: live.uuid(), cur: 0, startedAt: null, minimized: false, swaps: {}, extraKg: 0,
     exercises: w.exercises.map((e) => ({ ...e, sets: e.sets.map((x) => ({ ...x, done: false, setId: live.uuid() })) })),
   };
 };
@@ -200,9 +200,27 @@ export function StoreProvider({ children }) {
       startWorkout: (planId) => {
         const p = sRef.current;
         if (p.workout && p.workout.planId === planId) { up(() => ({ workout: { ...p.workout, minimized: false, list: false } })); return; }
-        const w = makeWorkout(p.plan, planId);
-        up(() => ({ workout: w }));
-        if (LIVE) live.startSession(pid(), w.sessionId, w.pwId);
+        // só abre a execução; o tempo (e a sessão no servidor) começa no "Iniciar" ou na 1ª série concluída
+        up(() => ({ workout: makeWorkout(p.plan, planId) }));
+      },
+      startClock: (at = Date.now()) => {
+        const w = sRef.current.workout;
+        if (!w || w.startedAt) return;
+        up((p) => ({ workout: { ...p.workout, startedAt: at } }));
+        if (LIVE) live.startSession(pid(), w.sessionId, w.pwId, new Date(at).toISOString());
+      },
+      // Cancelar: descarta tudo do treino em andamento (no servidor também). Recomeçar: cancela e abre do zero.
+      cancelWorkout: () => {
+        const w = sRef.current.workout;
+        if (!w) return;
+        if (LIVE && w.startedAt) live.discardSession(w.sessionId);
+        up(() => ({ workout: null }));
+      },
+      restartWorkout: () => {
+        const w = sRef.current.workout;
+        if (!w) return;
+        if (LIVE && w.startedAt) live.discardSession(w.sessionId);
+        up((p) => ({ workout: { ...makeWorkout(p.plan, w.planId), list: w.list } }));
       },
       minimize: (v = true) => up((p) => (p.workout ? { workout: { ...p.workout, minimized: v } } : {})),
       setCur: (i) => up((p) => ({ workout: { ...p.workout, cur: i } })),
@@ -211,6 +229,7 @@ export function StoreProvider({ children }) {
         if (!w) return;
         const e = w.exercises[exIdx], before = e.sets[setIdx], after = { ...before, ...patch };
         if (!after.setId) after.setId = live.uuid();
+        if (patch.done && !w.startedAt) act.startClock();
         // atualização funcional: várias edições seguidas (aplicar nas próximas) não se sobrescrevem
         up((p) => ({ workout: { ...p.workout, exercises: p.workout.exercises.map((x, i) => (i !== exIdx ? x : { ...x, sets: x.sets.map((y, j) => (j === setIdx ? { ...y, ...patch, setId: after.setId, ...('done' in patch ? { doneAt: patch.done ? (y.done ? y.doneAt : Date.now()) : undefined } : {}) } : y)) })) } }));
         if (!LIVE) return;
@@ -257,8 +276,8 @@ export function StoreProvider({ children }) {
         let w = sRef.current.workout;
         const now = Date.now();
         const pick = (e, i) => idx == null || i === idx;
-        const fresh = !w || w.planId !== planId;
-        if (fresh) w = { ...makeWorkout(sRef.current.plan, planId), list: true };
+        if (!w || w.planId !== planId) w = { ...makeWorkout(sRef.current.plan, planId), list: true };
+        const fresh = !w.startedAt;
         // Quem marca pela lista normalmente já fez o exercício: o tempo de cada série é estimado pelo
         // tempo previsto do treino, para duração e gasto calórico não saírem zerados.
         const planned = (sRef.current.plan.find((x) => x.id === planId)?.minutes || 45) * 60000;

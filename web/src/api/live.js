@@ -84,6 +84,7 @@ export function startSession(profileId, sessionId, planWorkoutId, startedAt) {
   return enqueue('PUT', `/profiles/${profileId}/sessions/${sessionId}`, { plan_workout_id: planWorkoutId || null, started_at: startedAt || new Date().toISOString() });
 }
 export function saveSet(sessionId, setId, body) { return enqueue('PUT', `/sessions/${sessionId}/sets/${setId}`, { done_at: new Date().toISOString(), ...body }); }
+export function discardSession(sessionId) { return enqueue('DELETE', `/sessions/${sessionId}`); }
 export function removeSet(sessionId, setId) { return enqueue('DELETE', `/sessions/${sessionId}/sets/${setId}`); }
 export function recordSwap(sessionId, order, from, to) { return enqueue('POST', `/sessions/${sessionId}/swaps`, { order, from_exercise_id: from, to_exercise_id: to }); }
 export function finishSession(sessionId, feel) {

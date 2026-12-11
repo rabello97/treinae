@@ -22,6 +22,15 @@ export default function Workout({ id = 'A' }) {
   const doneCount = w.exercises.filter((_, i) => isDone(i)).length;
   const anyDone = live ? live.some((e) => e.sets.some((x) => x.done)) : false;
   const toggle = (i) => { const v = !isDone(i); (v ? haptics.success : haptics.tap)(); act.checkExercises(w.id, i, v); };
+  const manage = async () => {
+    const v = await nav.confirm({
+      title: 'Treino em andamento',
+      message: anyDone ? `${doneCount} de ${w.exercises.length} exercícios marcados. Recomeçar ou cancelar apaga o que foi marcado.` : undefined,
+      actions: [{ value: 'restart', label: 'Recomeçar do zero' }, { value: 'cancel', label: 'Cancelar treino', destructive: true }],
+    });
+    if (v === 'restart') act.restartWorkout();
+    else if (v === 'cancel') act.cancelWorkout();
+  };
   const finish = () => { if (!anyDone) act.checkExercises(w.id, null, true); act.minimize(false); nav.openCover('finish'); };
   return (
     <Screen
@@ -52,6 +61,7 @@ export default function Workout({ id = 'A' }) {
           {doneCount < w.exercises.length
             ? <Tap className="t-cap acc-t" onClick={() => { haptics.success(); act.checkExercises(w.id, null, true); }}>Marcar todos</Tap>
             : <Tap className="t-cap acc-t" onClick={() => act.checkExercises(w.id, null, false)}>Desmarcar</Tap>}
+          {inProgress && <Tap className="t-cap" style={{ marginLeft: '.75rem' }} onClick={manage}>Recomeçar / cancelar</Tap>}
         </div>
         <div className="list">
           {w.exercises.map((e, i) => {

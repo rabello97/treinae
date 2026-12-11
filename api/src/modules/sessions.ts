@@ -248,6 +248,16 @@ export async function sessionRoutes(app: FastifyInstance) {
     return { id: req.params.setId, applied: true };
   });
 
+  // Cancelar treino em andamento: apaga a sessão aberta e tudo dela. Sessão já concluída não é apagada aqui.
+  r.delete('/sessions/:sid', { schema: { tags: ['treino'], params: z.object({ sid: uuid }) } }, async (req, reply) => {
+    const [s] = await db.select().from(sessions).where(eq(sessions.id, req.params.sid));
+    if (!s) return reply.status(204).send();
+    await sessionAccess(req, s.id);
+    if (s.status !== 'open') throw conflict('session_finished');
+    await db.delete(sessions).where(eq(sessions.id, s.id));
+    return reply.status(204).send();
+  });
+
   r.delete('/sessions/:sid/sets/:setId', { schema: { tags: ['treino'], params: z.object({ sid: uuid, setId: uuid }) } }, async (req, reply) => {
     const { s } = await sessionAccess(req, req.params.sid);
     await db.delete(sessionSets).where(and(eq(sessionSets.id, req.params.setId), eq(sessionSets.sessionId, s.id)));

@@ -93,8 +93,9 @@ function ExecBody({ close, grab, onFinish }) {
   // tela sempre acesa enquanto a execução está aberta (Screen Wake Lock)
   useEffect(() => { setWantAwake(true); return () => setWantAwake(false); }, []);
 
-  const [elapsed, setElapsed] = useState(() => Math.floor((Date.now() - w.startedAt) / 1000));
-  useEffect(() => { const t = setInterval(() => setElapsed(Math.floor((Date.now() - w.startedAt) / 1000)), 1000); return () => clearInterval(t); }, [w.startedAt]);
+  const since = () => (w.startedAt ? Math.floor((Date.now() - w.startedAt) / 1000) : 0);
+  const [elapsed, setElapsed] = useState(since);
+  useEffect(() => { setElapsed(since()); if (!w.startedAt) return; const t = setInterval(() => setElapsed(since()), 1000); return () => clearInterval(t); }, [w.startedAt]);
 
   const completeSet = (setIdx) => {
     const set = item.sets[setIdx];
@@ -129,8 +130,19 @@ function ExecBody({ close, grab, onFinish }) {
 
   const askEnd = async () => {
     if (allDone) return onFinish();
-    const ok = await nav.confirm({ title: 'Encerrar treino agora?', message: `${st.done} de ${st.total} séries feitas. O que você já fez fica salvo.`, confirm: 'Encerrar' });
-    if (ok) onFinish();
+    const actions = [
+      ...(st.done > 0 ? [{ value: 'end', label: 'Encerrar e salvar o que fiz', bold: true }] : []),
+      { value: 'restart', label: 'Recomeçar do zero' },
+      { value: 'cancel', label: 'Cancelar treino', destructive: true },
+    ];
+    const v = await nav.confirm({
+      title: 'O que fazer com este treino?',
+      message: st.done > 0 ? `${st.done} de ${st.total} séries feitas. Recomeçar ou cancelar apaga essas séries.` : 'Nenhuma série feita ainda.',
+      actions,
+    });
+    if (v === 'end') onFinish();
+    else if (v === 'restart') { act.restartWorkout(); haptics.snap(); }
+    else if (v === 'cancel') { act.cancelWorkout(); close(0); }
   };
 
   let primary;
@@ -151,8 +163,10 @@ function ExecBody({ close, grab, onFinish }) {
             return <i key={i} style={{ outline: i === cur ? '1.5px solid var(--acc-line)' : 'none', outlineOffset: 1 }}><motion.b initial={false} animate={{ scaleX: d }} transition={springOr(SPRING.default)} /></i>;
           })}
         </div>
-        <span className="t-num tnum" style={{ fontSize: '.9375rem', fontWeight: 650, minWidth: '2.75rem', textAlign: 'right' }} aria-label="Tempo de treino">{mmss(elapsed)}</span>
-        <Tap className="nav-btn" onClick={askEnd} style={{ fontSize: '.9375rem' }}>Encerrar</Tap>
+        {w.startedAt
+          ? <span className="t-num tnum" style={{ fontSize: '.9375rem', fontWeight: 650, minWidth: '2.75rem', textAlign: 'right' }} aria-label="Tempo de treino">{mmss(elapsed)}</span>
+          : <Tap className="nav-btn" onClick={() => { haptics.tap(); act.startClock(); }} style={{ fontSize: '.9375rem', gap: 4 }} aria-label="Iniciar cronômetro do treino"><Icon name="play" size={14} /> Iniciar</Tap>}
+        <Tap className="nav-btn icon-only" onClick={askEnd} aria-label="Opções do treino"><Icon name="more" size={22} /></Tap>
       </div>
 
       <div className="scroll">
