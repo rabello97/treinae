@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useNav, useScreen } from '../../nav/nav';
 import { useStore } from '../../store';
 import { Screen, Btn, Tap, ExArt, Chip } from '../../ui/kit';
@@ -31,7 +32,7 @@ export default function Workout({ id = 'A' }) {
     if (v === 'restart') act.restartWorkout();
     else if (v === 'cancel') act.cancelWorkout();
   };
-  const finish = () => { if (!anyDone) act.checkExercises(w.id, null, true); act.minimize(false); nav.openCover('finish'); };
+  const finish = () => { if (!anyDone) act.checkExercises(w.id, null, true); nav.push('workout-review', { id: w.id }); };
   return (
     <Screen
       large eyebrow={`Treino ${w.id}`} title={w.name} backLabel={stackId === 'hoje' ? 'Hoje' : 'Treinos'}
@@ -91,6 +92,65 @@ export default function Workout({ id = 'A' }) {
         </div>
         <p className="t-cap" style={{ padding: '.625rem .25rem 0', margin: 0 }}>Máquina ocupada durante o treino? Você troca por um exercício equivalente sem perder o plano.</p>
       </div>
+    </Screen>
+  );
+}
+
+// Revisão no fim do treino: cargas e repetições já vêm do plano; só ajusta o que mudou.
+const fmtNum = (n) => (n ? String(+n.toFixed(2)).replace('.', ',') : '');
+const parseNum = (v) => { const n = parseFloat(String(v).replace(',', '.')); return Number.isFinite(n) && n >= 0 ? n : null; };
+
+function NumCell({ value, onCommit, label, decimals, suffix }) {
+  const [v, setV] = useState(null); // null = mostrando o valor salvo
+  const shown = v ?? fmtNum(value);
+  const commit = () => { if (v == null) return; const n = parseNum(v); setV(null); if (n != null && n !== value) onCommit(decimals ? Math.round(n * 4) / 4 : Math.round(n)); };
+  return (
+    <label className="val-btn row" style={{ justifyContent: 'center', gap: 2, padding: '0 .5rem' }}>
+      <input aria-label={label} inputMode={decimals ? 'decimal' : 'numeric'} enterKeyHint="done" autoComplete="off" value={shown} placeholder="0"
+        onChange={(e) => setV(e.target.value.replace(/[^0-9.,]/g, ''))} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+        onFocus={(e) => e.currentTarget.select()}
+        style={{ width: '100%', minWidth: 0, background: 'none', border: 0, outline: 0, color: 'inherit', font: 'inherit', textAlign: 'center', fontSize: 16 }} />
+      {suffix && <span className="t-cap" style={{ flex: 'none' }}>{suffix}</span>}
+    </label>
+  );
+}
+
+export function WorkoutReview({ id }) {
+  const nav = useNav();
+  const { s, act } = useStore();
+  const w = s.workout;
+  if (!w) return <Screen title="Revisão" />;
+  const rows = w.exercises.map((e, i) => ({ e, i, ex: exById(e.ex) })).filter(({ e }) => e.sets.some((x) => x.done));
+  const sets = rows.reduce((a, r) => a + r.e.sets.filter((x) => x.done).length, 0);
+  return (
+    <Screen large title="Como foi?" eyebrow="Revisar o treino" backLabel="Ficha"
+      footer={<Btn full icon="check" sub={`${rows.length} exercícios · ${sets} séries`} onClick={() => { act.minimize(false); nav.openCover('finish'); }}>Salvar e concluir</Btn>}>
+      <p className="t-sub pad" style={{ margin: 0 }}>Já veio preenchido com o plano. Só mude o que foi diferente; é isso que faz o personal ajustar a próxima carga.</p>
+      {rows.map(({ e, i, ex }) => {
+        const timed = !!(e.timed ?? ex.timed);
+        const body = !e.sets.some((x) => x.kg) && /peso corporal|nenhum/i.test(ex.equip || '');
+        return (
+          <div key={e.ex + i} className="section" style={{ marginTop: '1.25rem' }}>
+            <div className="row gap-s" style={{ marginBottom: '.5rem' }}>
+              <ExArt id={ex.id} size={40} radius={10} />
+              <span className="grow col" style={{ gap: 2, minWidth: 0 }}><span className="t-h3 ell">{ex.name}</span><span className="t-cap">{e.target}</span></span>
+              {e.sets.length > 1 && !timed && !body && (
+                <Tap className="t-cap acc-t" onClick={() => { const k = e.sets.find((x) => x.done)?.kg || 0; e.sets.forEach((x, j) => x.done && x.kg !== k && act.editSet(i, j, { kg: k })); }}>Mesma carga</Tap>
+              )}
+            </div>
+            <div className="col" style={{ gap: '.375rem' }}>
+              {e.sets.map((x, j) => x.done && (
+                <div key={j} className="row gap-s">
+                  <span className="t-cap tnum" style={{ width: '1.5rem', textAlign: 'center' }}>{j + 1}</span>
+                  {!timed && !body && <span className="grow"><NumCell label={`Série ${j + 1}, carga em kg`} decimals value={x.kg || 0} suffix="kg" onCommit={(kg) => act.editSet(i, j, { kg })} /></span>}
+                  <span className="grow"><NumCell label={`Série ${j + 1}, ${timed ? 'segundos' : 'repetições'}`} value={x.reps || 0} suffix={timed ? 's' : 'reps'} onCommit={(reps) => act.editSet(i, j, { reps })} /></span>
+                  <Tap aria-label={`Não fiz a série ${j + 1}`} className="nav-btn icon-only" onClick={() => act.editSet(i, j, { done: false })}><Icon name="x" size={16} /></Tap>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
     </Screen>
   );
 }

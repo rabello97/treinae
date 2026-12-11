@@ -5,7 +5,7 @@ import Alimentacao, { MealAdd, MealWeek, FoodSheet } from './abas/Alimentacao';
 import Progresso, { History, Session, Records } from './abas/Progresso';
 import { Measurements, MeasureAdd } from './abas/Medidas';
 import { DietInterview, MealPlan, MealSwapSheet } from './abas/Cardapio';
-import Workout from './treino/Workout';
+import Workout, { WorkoutReview } from './treino/Workout';
 import ExecCover from './treino/Exec';
 import FinishCover from './treino/Finish';
 import { RestSheet, SwapSheet, CoachSheet, PainSheet, SetEditSheet } from './treino/Sheets';
@@ -23,7 +23,7 @@ export const SCREENS = {
   // abas
   hoje: Hoje, treinos: Treinos, alimentacao: Alimentacao, progresso: Progresso,
   // treino
-  workout: Workout, library: Library, exercise: Exercise, 'edit-workout': EditWorkout, 'edit-plan': EditPlan,
+  workout: Workout, 'workout-review': WorkoutReview, library: Library, exercise: Exercise, 'edit-workout': EditWorkout, 'edit-plan': EditPlan,
   // alimentação
   'meal-add': MealAdd, 'meal-week': MealWeek, 'diet-interview': DietInterview, 'meal-plan': MealPlan,
   // progresso
